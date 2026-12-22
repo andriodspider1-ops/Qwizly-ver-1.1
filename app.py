@@ -41,11 +41,13 @@ import sqlite3
 import threading
 import time
 import uuid
+import zipfile
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, time as day_time, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import quote
+from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -56,9 +58,11 @@ TZ = ZoneInfo("Asia/Karachi")
 XP_CORRECT, XP_PERFECT, XP_STREAK = 10, 50, 20
 BADGE_ABOVE = 85          # "Top Performer" when score is above this
 RETAKE_EARNS_XP = False   # True lets students earn quiz XP again on every retake
-NEGATIVE_MARK = 0.25      # marks cut per wrong answer when a quiz has negative marking on
+MIN_PASSWORD = 6
+LETTERS = "ABCDE"         # up to 5 options for each question
+TEST_TYPES = ["Daily", "Weekly", "Monthly"]
+GRADES = [(90, "A+"), (80, "A"), (70, "B"), (60, "C"), (50, "D"), (0, "F")]
 REMEMBER_DAYS = 30
-QUIZ_SIZES = [10, 20, 50]
 LEVELS = ["Easy", "Medium", "Hard"]
 CLASSES = [f"Class {n}" for n in range(6, 13)] + ["Entry Test", "CSS", "Job Test Preparation"]
 SQLITE_FILE = Path(__file__).with_name("qwizly.db")
@@ -98,6 +102,15 @@ def when(ts):
 def clock(sec):
     sec = max(0, int(sec))
     return f"{sec // 60:02d}:{sec % 60:02d}"
+
+
+def num(value):
+    """7.0 -> 7, 6.50 -> 6.5"""
+    return f"{round(float(value), 2):g}"
+
+
+def grade(score):
+    return next(letter for floor, letter in GRADES if score >= floor)
 
 
 def esc(text):
@@ -140,6 +153,35 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS ix_results_user ON results(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_time ON results(submitted_at)",
 ]
+
+
+# Columns added after the first version. Older databases get them by themselves and keep all data.
+REAL0, REAL1 = "DOUBLE PRECISION NOT NULL DEFAULT 0", "DOUBLE PRECISION NOT NULL DEFAULT 1"
+NEW_COLUMNS = {
+    "users": {"roll_no": "TEXT NOT NULL DEFAULT ''"},
+    "quizzes": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
+                "max_attempts": "INTEGER NOT NULL DEFAULT 0", "opens": "BIGINT NOT NULL DEFAULT 0",
+                "closes": "BIGINT NOT NULL DEFAULT 0", "mix_options": "INTEGER NOT NULL DEFAULT 0"},
+    "attempts": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0},
+    "results": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL0, "total_marks": REAL0},
+}
+
+
+def upgrade(run, is_pg):
+    for table, columns in NEW_COLUMNS.items():
+        if is_pg:
+            have = {x[0] for x in run("SELECT column_name FROM information_schema.columns WHERE table_name=? "
+                                      "AND table_schema=current_schema()", table).fetchall()}
+        else:
+            have = {x[1] for x in run(f"PRAGMA table_info({table})").fetchall()}
+        for name, kind in columns.items():
+            if name not in have:
+                run(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+                if name == "minus":
+                    run(f"UPDATE {table} SET minus=0.25 WHERE negative=1")
+                if name == "total_marks":
+                    run("UPDATE results SET total_marks=correct+wrong+skipped, marks=score*(correct+wrong+skipped)/100")
+    run("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_roll ON users(LOWER(roll_no)) WHERE roll_no<>''")
 
 
 class PgPool:
@@ -320,6 +362,7 @@ def init_db(url, admin_email, admin_password):
             run("PRAGMA journal_mode=WAL")
         for statement in SCHEMA:
             run(statement)
+        upgrade(run, bool(url))
         if run("INSERT INTO settings(k, v) VALUES('seeded', '1') ON CONFLICT DO NOTHING").rowcount == 1:
             for n, (cat, icon, title, level, block) in enumerate(STARTER):
                 cat_id, quiz_id = new_id(), new_id()
@@ -352,26 +395,53 @@ def valid_email(email):
     return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)) and len(email) <= 200
 
 
-def sign_up(name, email, password, class_name):
-    """Returns (user_id, error)."""
-    name, email = " ".join(name.split()), email.strip().lower()
-    if not 2 <= len(name) <= 60:
-        return None, "Enter your name (2 to 60 letters)."
-    if not valid_email(email):
-        return None, "Enter a valid email address."
-    if len(password) < 8:
-        return None, "Password must be at least 8 characters."
-    if email == str(secret("ADMIN_EMAIL")).strip().lower():
-        return None, "This email already has an account. Please log in."
+def valid_roll(roll):
+    return bool(re.fullmatch(r"[A-Za-z0-9._-]{1,40}", roll))
+
+
+def check_person(name, email, roll):
+    """Returns an error text or None."""
+    if not 2 <= len(name) <= 80:
+        return "Enter the full name (2 to 80 letters)."
+    if roll and not valid_roll(roll):
+        return "Roll No can only have letters, numbers, dot, dash and underscore."
+    if email and not valid_email(email):
+        return "Enter a valid email address."
+    if not roll and not email:
+        return "Enter a Roll No or an email."
+    return None
+
+
+def real_email(user):
+    """Accounts without an email hold '#id' in that column, because it must be unique."""
+    return "" if user["email"].startswith("#") else user["email"]
+
+
+def login_name(user):
+    return user["roll_no"] or real_email(user)
+
+
+def sign_up(name, email, password, class_name, roll=""):
+    """Create a student. Returns (user_id, error)."""
+    name, email, roll = " ".join(name.split()), email.strip().lower(), roll.strip()
+    error = check_person(name, email, roll)
+    if error:
+        return None, error
+    if len(password) < MIN_PASSWORD:
+        return None, f"Password must be at least {MIN_PASSWORD} characters."
+    taken = "This Roll No or email already has an account. Please log in."
+    if email and email == str(secret("ADMIN_EMAIL")).strip().lower():
+        return None, taken
     uid = new_id()
-    made = execute("INSERT INTO users(id, name, email, class_name, pw, created_at) VALUES(?,?,?,?,?,?) "
-                   "ON CONFLICT DO NOTHING", uid, name, email, class_name, hash_pw(password), now())
-    return (uid, None) if made else (None, "This email already has an account. Please log in.")
+    made = execute("INSERT INTO users(id, name, email, roll_no, class_name, pw, created_at) VALUES(?,?,?,?,?,?,?) "
+                   "ON CONFLICT DO NOTHING", uid, name, email or "#" + uid, roll, class_name.strip(), hash_pw(password), now())
+    return (uid, None) if made else (None, taken)
 
 
-def log_in(email, password):
+def log_in(who, password):
     """Returns (user_id, error). Locks for 10 minutes after 8 wrong passwords."""
-    user = one("SELECT * FROM users WHERE email=?", email.strip().lower())
+    who = who.strip().lower()
+    user = one("SELECT * FROM users WHERE " + ("email=?" if "@" in who else "LOWER(roll_no)=? AND roll_no<>''"), who)
     if user and user["locked_until"] > now():
         return None, "Too many wrong tries. Please wait 10 minutes and try again."
     good = check_pw(password, user["pw"] if user else "")
@@ -380,9 +450,9 @@ def log_in(email, password):
             fails = user["fails"] + 1
             execute("UPDATE users SET fails=?, locked_until=? WHERE id=?",
                     0 if fails >= 8 else fails, now() + 600 if fails >= 8 else 0, user["id"])
-        return None, "Email or password is wrong."
+        return None, "Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ"
     if user["banned"]:
-        return None, "This account is banned. Please contact your admin."
+        return None, "This account is blocked. Please contact your admin."
     execute("UPDATE users SET fails=0, locked_until=0 WHERE id=?", user["id"])
     return user["id"], None
 
@@ -438,8 +508,8 @@ def send_otp(email):
 
 def reset_with_otp(email, code, password):
     email = email.strip().lower()
-    if len(password) < 8:
-        return "Password must be at least 8 characters."
+    if len(password) < MIN_PASSWORD:
+        return f"Password must be at least {MIN_PASSWORD} characters."
     # count the try first, so parallel guesses cannot pass the limit
     if not execute("UPDATE otps SET tries=tries+1 WHERE email=? AND tries<5 AND expires>?", email, now()):
         return "This code has expired. Please ask for a new one."
@@ -524,7 +594,7 @@ def current_user():
     if not user or user["banned"]:
         del ss["uid"]
         ss.signed_out = True
-        ss.auth_error = "This account is banned or was removed. Please contact your admin."
+        ss.auth_error = "This account is blocked or was removed. Please contact your admin."
         return None
     if now() - user["last_seen"] > 600:
         execute("UPDATE users SET last_seen=? WHERE id=?", now(), user["id"])
@@ -539,23 +609,52 @@ def open_attempt(uid):
     return a
 
 
+FIXED_ORDER = re.compile(r"\b(above|below|these|those|both|neither|all of|none of|[a-e] (?:and|&|or) [a-e])\b", re.I)
+
+
+def quiz_state(quiz):
+    """closed, upcoming, ended or open."""
+    if quiz["status"] != "published":
+        return "closed"
+    if quiz["opens"] and now() < quiz["opens"]:
+        return "upcoming"
+    return "ended" if quiz["closes"] and now() >= quiz["closes"] else "open"
+
+
+def make_questions(quiz, bank):
+    """Pick this student's questions. Fewer than the full paper always means a random set."""
+    size = quiz["question_count"]
+    if 0 < size < len(bank):
+        picked = set(random.sample(range(len(bank)), size))
+        bank = [b for n, b in enumerate(bank) if n in picked]
+    if quiz["randomize"]:
+        random.shuffle(bank)
+    chosen = []
+    for b in bank:
+        options, correct = json.loads(b["options"]), b["correct"]
+        # options like "All of the above" or "Both A and B" only make sense in their own order
+        if quiz["mix_options"] and not any(FIXED_ORDER.search(o) for o in options):
+            order = random.sample(range(len(options)), len(options))
+            options, correct = [options[k] for k in order], order.index(correct)
+        chosen.append({"i": b["id"], "q": b["question"], "o": options, "c": correct, "e": b["explanation"]})
+    return chosen
+
+
 def start_attempt(uid, quiz_id):
     """Start a quiz. If another one is already running, that one is returned."""
-    quiz = one("SELECT q.* FROM quizzes q JOIN categories c ON c.id=q.category_id "
-               "WHERE q.id=? AND q.status='published' AND c.active=1", quiz_id)
-    if quiz:
-        bank = rows("SELECT id, question, options, correct, explanation FROM questions WHERE quiz_id=? "
-                    "ORDER BY pos, id", quiz_id)
-        if quiz["randomize"]:
-            random.shuffle(bank)
-        chosen = [{"q": b["question"], "o": json.loads(b["options"]), "c": b["correct"], "e": b["explanation"]}
-                  for b in bank[:quiz["question_count"]]]
-        if chosen:
+    quiz = one("SELECT q.* FROM quizzes q JOIN categories c ON c.id=q.category_id WHERE q.id=? AND c.active=1", quiz_id)
+    if quiz and quiz_state(quiz) == "open":
+        used = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=?", uid, quiz_id)["n"]
+        chosen = make_questions(quiz, rows("SELECT id, question, options, correct, explanation FROM questions "
+                                           "WHERE quiz_id=? ORDER BY pos, id", quiz_id))
+        if chosen and (not quiz["max_attempts"] or used < quiz["max_attempts"]):
             t = now()
             execute("""INSERT INTO attempts(id, user_id, quiz_id, quiz_title, category_id, questions, answers, negative,
-                       started_at, deadline) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                       marks, minus, test_type, started_at, deadline) VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?)
+                       ON CONFLICT DO NOTHING""",
                     new_id(), uid, quiz_id, quiz["title"], quiz["category_id"], json.dumps(chosen),
-                    json.dumps([None] * len(chosen)), quiz["negative"], t, t + quiz["minutes"] * 60)
+                    json.dumps([None] * len(chosen)), quiz["marks"], quiz["minus"], quiz["test_type"], t,
+                    t + quiz["minutes"] * 60)
     return open_attempt(uid)
 
 
@@ -575,8 +674,9 @@ def finish_attempt(uid):
     correct = sum(ans == q["c"] for q, ans in zip(a["questions"], a["answers"]))
     skipped = sum(ans is None for ans in a["answers"])
     wrong = total - correct - skipped
-    marks = correct - (NEGATIVE_MARK * wrong if a["negative"] else 0)
-    score = round(max(0, marks) / total * 100, 1)
+    total_marks = total * a["marks"]
+    marks = max(0, correct * a["marks"] - wrong * a["minus"])
+    score = round(marks / total_marks * 100, 1)
     seconds = min(now(), a["deadline"]) - a["started_at"]
     with tx() as run:
         # deleting the attempt is the guard: a double click finds nothing left to grade
@@ -603,9 +703,9 @@ def finish_attempt(uid):
             run("UPDATE users SET streak=?, last_day=? WHERE id=?", streak, str(d), uid)
         detail = [{**q, "a": ans} for q, ans in zip(a["questions"], a["answers"])]
         run("INSERT INTO results(id, user_id, quiz_id, quiz_title, category_id, score, correct, wrong, skipped, seconds,"
-            " xp, xp_note, detail, submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
+            " xp, xp_note, detail, submitted_at, marks, total_marks, test_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
             a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, "  •  ".join(notes),
-            json.dumps(detail), now())
+            json.dumps(detail), now(), round(marks, 2), total_marks, a["test_type"])
     return a["id"]
 
 
@@ -647,7 +747,8 @@ def can_edit(user, quiz):
 
 
 def staff_quizzes(user):
-    sql = """SELECT q.*, c.title AS category, (SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank
+    sql = """SELECT q.*, c.title AS category, c.icon, (SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank,
+             (SELECT COUNT(*) FROM results r WHERE r.quiz_id=q.id) AS plays
              FROM quizzes q LEFT JOIN categories c ON c.id=q.category_id"""
     if user["role"] == "admin":
         return rows(sql + " ORDER BY q.created_at DESC")
@@ -661,25 +762,29 @@ def bank_size(quiz_id):
 def unpublish_if_short(quiz_id):
     """A live quiz must keep enough questions. Returns True when it was moved to draft."""
     quiz = one("SELECT * FROM quizzes WHERE id=?", quiz_id)
-    if quiz and quiz["status"] == "published" and bank_size(quiz_id) < quiz["question_count"]:
+    if quiz and quiz["status"] == "published" and bank_size(quiz_id) < max(1, quiz["question_count"]):
         execute("UPDATE quizzes SET status='draft' WHERE id=?", quiz_id)
         return True
     return False
 
 
 def clean_question(text, options, answer, explanation):
-    """Returns (question tuple, error)."""
+    """Needs 2 to 5 options. Returns (question tuple, error)."""
     text, options = str(text).strip(), [str(o).strip() for o in options]
+    while options and not options[-1]:
+        options.pop()
     if not text:
         return None, "question is empty"
-    if any(not o for o in options):
-        return None, "all 4 options are needed"
-    if len({o for o in options}) < 4:
+    if len(options) < 2:
+        return None, "at least 2 options are needed"
+    if not all(options):
+        return None, "an option in the middle is empty"
+    if len(set(options)) < len(options):
         return None, "two options are the same"
     letter = str(answer).strip().upper()
-    if letter not in ("A", "B", "C", "D"):
-        return None, "correct must be A, B, C or D"
-    return (text, options, "ABCD".index(letter), str(explanation).strip()), None
+    if not letter or letter not in LETTERS[:len(options)]:
+        return None, "choose the correct option"
+    return (text, options, LETTERS.index(letter), str(explanation).strip()), None
 
 
 def add_questions(quiz_id, items):
@@ -690,41 +795,280 @@ def add_questions(quiz_id, items):
                 new_id(), quiz_id, text, json.dumps(options), correct, why, base + i)
 
 
-COLUMNS = ["question", "option_a", "option_b", "option_c", "option_d", "correct", "explanation"]
+COLUMNS = ["question", "option_a", "option_b", "option_c", "option_d", "option_e", "correct", "explanation"]
+HEADS = {"question": ["question", "questions", "questiontext", "mcq", "mcqs", "statement"],
+         "correct": ["correct", "answer", "ans", "correctanswer", "correctoption", "rightanswer", "key"],
+         "explanation": ["explanation", "reason", "detail"],
+         **{f"option_{x}": [x, f"option{x}", f"option{n}", f"choice{x}", f"choice{n}", f"opt{x}"]
+            for n, x in enumerate("abcde", 1)}}
+MAX_ROWS = 500
+OPTION = re.compile(r"(?:(?<=\s)|^)([(\[]?)([A-Ea-e])\s?([).\]:])\s*", re.M)
+NUMBER = re.compile(r"^(?:(?:Q|Que|Question|MCQ)\s*[.#:]?\s*(?:No\.?\s*)?(\d{1,3})\s*[.):\-]*\s*|"
+                    r"\(?(\d{1,3})\s*[.):\-](?:\s+|(?=[^\d\s])))(.*)$", re.I)
+ANSWER = re.compile(r"^(?:the\s+)?(?:correct\s+|right\s+)?(?:answer|ans|option)\b\s*(?:is\b)?\s*[:.\-=]*\s*(.+)$", re.I)
+WHY = re.compile(r"^(?:explanation|reason)\s*[:.\-]+\s*(.*)$", re.I)
+KEY_HEAD = re.compile(r"^(?:the\s+)?(?:answers?\s*(?:key|sheet)|answers|key|correct answers)\s*[:.\-]*\s*", re.I)
+KEY_PAIR = re.compile(r"(\d{1,3})\s*[.):\-=]*\s*[(\[]?([A-Ea-e])(?![A-Za-z])[)\].]?")
+TICKS = re.compile(r"\s*(?:\*+|✓|✔|✅|\(correct\))\s*", re.I)
 
 
-def read_bulk(name, data):
-    """Read a CSV or Excel file. Returns (good questions, list of problems)."""
+def letter_of(value, options):
+    """'B', '(b)', 'Option B', 'B) Paris' or the option's own text -> 'B'. Unknown -> ''."""
+    value = str(value).strip()
+    for n, option in enumerate(options):
+        if len(value) > 1 and value.casefold().rstrip(".") == str(option).strip().casefold().rstrip("."):
+            return LETTERS[n]
+    m = re.match(r"^(?:option\s*)?[(\[]?([A-Ea-e])(?:[)\].:]|\s*$|\s+-)", value, re.I)
+    return m[1].upper() if m else ""
+
+
+def split_options(text):
+    """'Question a) .. b) .. c) .. d) ..' -> (question, [2 to 5 options]) or None."""
+    marks = [(m.start(), m.end(), m[2].upper(), (m[1], m[2].isupper(), m[3]),
+              not text[:m.start()].rpartition("\n")[2].strip()) for m in OPTION.finditer(text)]
+    styles = list(dict.fromkeys(m[3] for m in marks))
+    # markers of one style at line starts are the safest sign, so they are tried first
+    tries = [[m for m in marks if m[3] == s and m[4]] for s in styles] + [[m for m in marks if m[3] == s] for s in styles]
+    best = None
+    for group in tries + [[m for m in marks if m[4]], marks]:
+        for i in range(len(group) - 1, -1, -1):
+            if group[i][2] != "A":
+                continue
+            found = [group[i]]
+            for m in group[i + 1:]:
+                if len(found) < 5 and m[2] == LETTERS[len(found)]:
+                    found.append(m)
+            if len(found) > (len(best) if best else 1):
+                best = found
+        if best and len(best) >= 4:
+            break
+    if not best:
+        return None
+    ends = [m[0] for m in best[1:]] + [len(text)]
+    return text[:best[0][0]].strip(), [" ".join(text[m[1]:e].split()) for m, e in zip(best, ends)]
+
+
+def parse_paper(text):
+    """Turn the plain text of an MCQ paper into table rows. Anything unclear is left blank to fill in."""
+    text = text.replace("\r", "").replace("\u00a0", " ").replace("\t", "  ")
+    # "d) Rome  Ans: B" -> put the answer on its own line
+    text = re.sub(r"(?i)(?<=\S)(?<!correct)(?<!right)(?<!\bthe)[ (\[]+(?=(?:correct\s+)?(?:answer|ans)\s*[:.=\-]+\s*\S)", "\n", text)
+    text = re.sub(r"(?m)^(\s*[A-E])\s?[-–]\s*(?=\S)", r"\1) ", text)  # "A- Lahore"
+    lines = [ln.strip() for ln in text.split("\n")]
+    numbered = sum(bool(NUMBER.match(ln)) for ln in lines) >= 2
+    items, key, cur, blank, in_key = [], [], None, True, False
+
+    def start(n, first):
+        items.append({"n": n, "text": first, "ans": "", "why": None})
+        return items[-1]
+
+    for ln in lines:
+        if not ln:
+            blank = True
+            continue
+        was_blank, blank = blank, False
+        head = KEY_HEAD.match(ln)
+        rest = ln[head.end():] if head else ln
+        pairs = KEY_PAIR.findall(rest)
+        only_pairs = bool(pairs) and not KEY_PAIR.sub("", rest).strip(" ,;|/")
+        if items and ((head and (not rest or only_pairs)) or (only_pairs and (in_key or len(pairs) > 1))):
+            key += pairs
+            in_key = True
+            continue
+        in_key = False
+        done = bool(cur) and split_options(cur["text"]) is not None
+        num = NUMBER.match(ln)
+        if num and numbered:
+            n = int(num[1] or num[2])
+            if cur is None or n == cur["n"] + 1 or (done and (n > cur["n"] or n == 1)):
+                cur = start(n, num[3])
+                continue
+        if cur and (why := WHY.match(ln)):
+            cur["why"] = why[1]
+            continue
+        if cur and done and (ans := ANSWER.match(ln)):
+            cur["ans"] = ans[1].strip(" )]")
+            continue
+        if not numbered and not OPTION.match(ln):
+            if cur is None or (done and (was_blank or (cur["ans"] and cur["why"] is None))):
+                cur = start(len(items) + 1, ln)
+                continue
+            if was_blank and not done:  # a title above the first question
+                cur["text"] = ln
+                continue
+        if cur is None:
+            continue
+        if cur["why"] is not None:
+            if not was_blank:
+                cur["why"] += " " + ln
+        elif not (done and was_blank and not OPTION.match(ln)):
+            cur["text"] += "\n" + ln
+
+    out = []
+    for item in items[:MAX_ROWS]:
+        question, options = split_options(item["text"]) or (item["text"], [])
+        ticked = [n for n, o in enumerate(options) if re.search(r"^\s*(\*|✓|✔|✅)|(\*|✓|✔|✅|\(correct\))\s*$", o, re.I)]
+        if len(ticked) == 1:
+            options[ticked[0]] = TICKS.sub(" ", options[ticked[0]]).strip()
+        answer = letter_of(item["ans"], options) or (LETTERS[ticked[0]] if len(ticked) == 1 else "")
+        options += [""] * (5 - len(options))
+        out.append([item["n"], [question, *options, answer, (item["why"] or "").strip()]])
+    for n, letter in key:
+        for row in out:
+            if row[0] == int(n) and not row[1][6]:
+                row[1][6] = letter.upper()
+                break
+    return [row for _, row in out]
+
+
+def table_rows(table):
+    """Rows of a sheet or Word table whose first row has headings. None if the headings are not known."""
+    if not table:
+        return None
+    heads = [re.sub(r"[^a-z0-9]", "", str(h).lower()) for h in table[0]]
+    where = {col: next((i for i, h in enumerate(heads) if h in names), None) for col, names in HEADS.items()}
+    if any(where[c] is None for c in COLUMNS[:3]):
+        return None
+    out = []
+    for line in table[1:]:
+        row = [str(line[where[c]]).strip() if where[c] is not None and where[c] < len(line) else "" for c in COLUMNS]
+        if any(row):
+            row[6] = letter_of(row[6], row[1:6])
+            out.append(row)
+    return out[:MAX_ROWS]
+
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def read_docx(data):
+    """Returns (text, tables). Automatic 1. 2. and a) b) numbering is written out as text."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if sum(f.file_size for f in z.infolist() if f.filename.endswith(".xml")) > 60_000_000:
+            raise ValueError("too big")
+        body = ElementTree.fromstring(z.read("word/document.xml"))
+        parts = {n: ElementTree.fromstring(z.read(f"word/{n}.xml")) for n in ("numbering", "styles")
+                 if f"word/{n}.xml" in z.namelist()}
+    formats, lists, styles = {}, {}, {}
+    if "numbering" in parts:
+        for a in parts["numbering"].iter(W + "abstractNum"):
+            for lvl in a.iter(W + "lvl"):
+                fmt = lvl.find(W + "numFmt")
+                formats[a.get(W + "abstractNumId"), lvl.get(W + "ilvl")] = fmt.get(W + "val") if fmt is not None else ""
+        for num in parts["numbering"].iter(W + "num"):
+            lists[num.get(W + "numId")] = num.find(W + "abstractNumId").get(W + "val")
+    if "styles" in parts:
+        for s in parts["styles"].iter(W + "style"):
+            if s.find(f"{W}pPr/{W}numPr") is not None:
+                styles[s.get(W + "styleId")] = s.find(f"{W}pPr/{W}numPr")
+    counts = {}
+
+    def label(p):
+        num = p.find(f"{W}pPr/{W}numPr")
+        if num is None:
+            style = p.find(f"{W}pPr/{W}pStyle")
+            num = styles.get(style.get(W + "val")) if style is not None else None
+        if num is None or num.find(W + "numId") is None:
+            return ""
+        num_id = num.find(W + "numId").get(W + "val")
+        level = num.find(W + "ilvl").get(W + "val") if num.find(W + "ilvl") is not None else "0"
+        for old in [k for k in counts if k[0] == num_id and int(k[1]) > int(level)]:
+            del counts[old]
+        n = counts[num_id, level] = counts.get((num_id, level), 0) + 1
+        fmt = formats.get((lists.get(num_id), level), "")
+        return f"{n}. " if fmt.startswith("decimal") else f"{'abcde'[(n - 1) % 5]}) " if "Letter" in fmt else ""
+
+    def words(p):
+        text = "".join("\n" if e.tag in (W + "br", W + "cr") else "  " if e.tag == W + "tab" else e.text or ""
+                       if e.tag.endswith("}t") else "" for e in p.iter())
+        return label(p) + text if text.strip() else ""
+
+    lines, tables = [], []
+
+    def walk(node):
+        for child in node:
+            if child.tag == W + "p":
+                lines.append(words(child))
+            elif child.tag == W + "tbl":
+                table = [["\n".join(filter(None, (words(p) for p in cell.iter(W + "p")))) for cell in tr.findall(W + "tc")]
+                         for tr in child.iter(W + "tr")]
+                tables.append(table)
+                if table_rows(table) is None:
+                    lines.extend("  ".join(row) for row in table)
+            else:
+                walk(child)
+    walk(body)
+    return "\n".join(lines), tables
+
+
+def read_paper(name, data):
+    """Read an uploaded MCQ paper. Returns (table rows, error)."""
+    kind = name.lower().rpartition(".")[2]
     try:
-        if name.lower().endswith(".xlsx"):
-            df = pd.read_excel(io.BytesIO(data), dtype=str, keep_default_na=False)
+        if kind in ("xlsx", "csv"):
+            if kind == "xlsx":
+                df = pd.read_excel(io.BytesIO(data), dtype=str, keep_default_na=False, header=None)
+            else:
+                df = pd.read_csv(io.StringIO(plain_text(data)), dtype=str, keep_default_na=False, header=None)
+            found = table_rows(df.fillna("").astype(str).values.tolist())
+            if found is None:
+                return [], "The first row must have these headings: " + ", ".join(COLUMNS) + ". Please use the template."
+        elif kind == "docx":
+            text, tables = read_docx(data)
+            found = [row for t in tables for row in table_rows(t) or []] + parse_paper(text)
+        elif kind == "pdf":
+            from pypdf import PdfReader
+            text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages[:200])
+            if len(text.strip()) < 20:
+                return [], ("This PDF has only pictures of pages, so the text cannot be read. "
+                            "Please upload a Word file or paste the text.")
+            found = parse_paper(text)
         else:
-            try:
-                text = data.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                text = data.decode("cp1252")
-            df = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
-    except Exception:
-        return [], ["The file could not be read. Please use the template."]
-    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
-    missing = [c for c in COLUMNS[:6] if c not in df.columns]
-    if missing:
-        return [], ["Missing columns: " + ", ".join(missing)]
-    if "explanation" not in df.columns:
-        df["explanation"] = ""
+            found = parse_paper(plain_text(data))
+    except Exception as error:
+        print("Qwizly could not read a paper:", type(error).__name__, error)
+        return [], "This file could not be read. Try saving it again as .docx, or paste the text."
+    return (found, None) if found else ([], "No MCQs were found. Please check the format shown below.")
+
+
+def plain_text(data):
+    for encoding in ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            pass
+    return data.decode("utf-8", "replace")
+
+
+def check_rows(table):
+    """Returns (good questions, problems). Empty rows are ignored."""
     good, problems = [], []
-    for n, row in enumerate(df[COLUMNS].fillna("").astype(str).itertuples(index=False), 2):
+    for n, row in enumerate(table, 1):
+        row = ["" if v is None or v != v else str(v) for v in row]
         if not any(v.strip() for v in row):
             continue
-        item, error = clean_question(row[0], row[1:5], row[5], row[6])
+        item, error = clean_question(row[0], row[1:6], row[6], row[7])
         good.append(item) if item else problems.append(f"Row {n}: {error}")
     return good, problems
 
 
-def csv_bytes(df):
-    """CSV for Excel. Text that looks like a formula is made harmless."""
-    safe = df.map(lambda v: "'" + v if isinstance(v, str) and v[:1] in "=+-@" and v else v)
-    return safe.to_csv(index=False).encode("utf-8-sig")
+def safe_cells(df):
+    """Text that looks like a formula is made harmless."""
+    return df.map(lambda v: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v)
+
+
+def xlsx_bytes(sheets):
+    """{sheet name: list of rows} -> Excel file."""
+    out = io.BytesIO()
+    with pd.ExcelWriter(out, engine="openpyxl") as book:
+        for name, data in sheets.items():
+            safe_cells(pd.DataFrame(data or [{"Info": "No data yet"}])).to_excel(book, index=False, sheet_name=name[:31])
+            sheet = book.sheets[name[:31]]
+            for column in sheet.columns:
+                sheet.column_dimensions[column[0].column_letter].width = min(
+                    45, 3 + max(len(str(c.value)) if c.value is not None else 0 for c in column))
+            sheet.freeze_panes = "A2"
+    return out.getvalue()
 
 
 # ------------------------------------------------------------------ look and feel
@@ -743,7 +1087,7 @@ def logo(size):
 
 
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
 :root{color-scheme:light}
 .stApp{background:#F8F9FF;color:#1E1B4B}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea,.stApp h1,.stApp h2,.stApp h3,.stApp h4
@@ -802,6 +1146,25 @@ header[data-testid="stHeader"]{background:transparent}
  padding:9px 14px;margin-bottom:8px}
 .q-row>div:nth-child(3){flex:1;min-width:0;overflow-wrap:anywhere}
 .q-me{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-me .q-meta{color:#E0E7FF}
+.q-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.q-kpi{color:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 8px 20px #4F46E522}
+.q-kpi i{font-style:normal;font-size:1.5rem;float:right}.q-kpi b{display:block;font-size:1.9rem;line-height:1.3}
+.q-kpi span{font-size:.86rem}
+.q-head{display:flex;gap:14px;align-items:center}.q-head>div:last-child{min-width:0}
+.q-head .q-tile{background:#EEF0FF;border-radius:16px;width:56px;height:56px;display:grid;place-items:center;flex:none}
+.q-off{background:#E5E7EB;color:#374151}
+.q-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 10px}
+[class*="st-key-tabs_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.6rem;
+ grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
+[class*="st-key-tabs_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
+.stApp [data-testid="stForm"]{background:#fff;border-radius:18px;border-color:#E4E3F8}
+.q-ur{font-family:'Noto Naskh Arabic','Noto Nastaliq Urdu',serif;direction:rtl;unicode-bidi:isolate;display:inline-block}
+.q-ask,.q-rev .q-name,.q-opt{unicode-bidi:plaintext}
+[class*="st-key-nums_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.4rem;
+ grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}
+[class*="st-key-nums_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
+[class*="st-key-nums_"] button{padding:2px;min-height:40px}
+.q-D,.q-F{background:#FEE2E2;color:#991B1B}.q-A{background:#DCFCE7;color:#166534}.q-B,.q-C{background:#E0E7FF;color:#3730A3}
 .q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#4F46E5,#7C3AED);color:#fff;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
@@ -818,10 +1181,18 @@ def use_light_theme():
         from streamlit import config
         if config.get_option("theme.primaryColor") != "#4F46E5":
             for key, value in {"base": "light", "primaryColor": "#4F46E5", "backgroundColor": "#F8F9FF",
-                               "secondaryBackgroundColor": "#FFFFFF", "textColor": "#1E1B4B"}.items():
+                               "secondaryBackgroundColor": "#EEF0FF", "showWidgetBorder": True, "textColor": "#1E1B4B"}.items():
                 config.set_option("theme." + key, value)
     except Exception:
         pass
+
+
+def ur(text):
+    return f'<span class="q-ur" lang="ur">{text}</span>'
+
+
+def grade_tag(score):
+    return f'<span class="q-tag q-{grade(score)[0]}">Grade {grade(score)}</span>'
 
 
 def go(page, **extra):
@@ -847,8 +1218,8 @@ def initials(name):
 def auth_page():
     ss = st.session_state
     mode = ss.setdefault("auth", "login")
-    titles = {"login": ("Welcome Back!", "Login to continue your learning journey"),
-              "signup": ("Create your account", "Join Qwizly and start earning XP"),
+    titles = {"login": ("Welcome Back!", "Login to continue your learning journey<br>" + ur("اپنی تعلیم کا سفر جاری رکھیں")),
+              "signup": ("Create your account", "Join Qwizly and start earning XP<br>" + ur("نیا اکاؤنٹ بنائیں اور پڑھائی شروع کریں")),
               "forgot": ("Reset password", "We will email you a 6 digit code")}
     st.html(f'<div class="q-mid">{logo(84)}<div class="q-big">{titles[mode][0]}</div>'
             f'<div class="q-meta">{titles[mode][1]}</div></div>')
@@ -857,7 +1228,7 @@ def auth_page():
 
     if mode == "login":
         with st.form("login"):
-            email = st.text_input("Email", max_chars=200)
+            email = st.text_input("Roll No or Email", max_chars=200, placeholder="For example: STU-101")
             password = st.text_input("Password", type="password", max_chars=200)
             remember = st.checkbox("Remember me")
             sent = st.form_submit_button("Continue", type="primary", width="stretch")
@@ -878,13 +1249,18 @@ def auth_page():
 
     elif mode == "signup":
         with st.form("signup"):
-            name = st.text_input("Name", max_chars=60)
-            email = st.text_input("Email", max_chars=200)
-            password = st.text_input("Password (8 or more characters)", type="password", max_chars=200)
-            class_name = st.selectbox("Class", CLASSES, index=3)
+            name = st.text_input("Name", max_chars=80)
+            roll = st.text_input("Roll No", max_chars=40, placeholder="For example: STU-101")
+            email = st.text_input("Email (optional if you have a Roll No)", max_chars=200)
+            password = st.text_input("Password (6 or more characters)", type="password", max_chars=200)
+            again = st.text_input("Confirm password", type="password", max_chars=200)
+            used = [x["class_name"] for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' "
+                                                  "AND role='student' ORDER BY class_name")]
+            class_name = st.selectbox("Class", CLASSES + [c for c in used if c not in CLASSES], index=3)
             sent = st.form_submit_button("Sign Up", type="primary", width="stretch")
         if sent:
-            uid, error = sign_up(name, email, password, class_name)
+            uid, error = (sign_up(name, email, password, class_name, roll) if password == again else
+                          (None, "The two passwords are not the same."))
             if error:
                 st.error(error)
             else:
@@ -910,7 +1286,7 @@ def auth_page():
             st.success(f"If {md(ss.otp_email)} has an account, a code is on its way.")
             with st.form("otp_check"):
                 code = st.text_input("6 digit code", max_chars=6)
-                password = st.text_input("New password (8 or more characters)", type="password", max_chars=200)
+                password = st.text_input("New password (6 or more characters)", type="password", max_chars=200)
                 sent = st.form_submit_button("Change password", type="primary", width="stretch")
             if sent:
                 error = reset_with_otp(ss.otp_email, code, password)
@@ -927,17 +1303,29 @@ def auth_page():
 
 
 # ------------------------------------------------------------------ student screens
-def live_quizzes():
-    return rows("""SELECT q.*, c.title AS category, c.icon,
-                   (SELECT COUNT(*) FROM results r WHERE r.quiz_id=q.id) AS plays
-                   FROM quizzes q JOIN categories c ON c.id=q.category_id
-                   WHERE q.status='published' AND c.active=1 ORDER BY plays DESC, q.created_at DESC""")
+def live_quizzes(uid=""):
+    """Papers students can see, each with a group: open, done, upcoming or missed."""
+    found = rows("""SELECT q.*, c.title AS category, c.icon,
+                    (SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank,
+                    (SELECT COUNT(*) FROM results r WHERE r.quiz_id=q.id) AS plays,
+                    (SELECT COUNT(*) FROM results r WHERE r.quiz_id=q.id AND r.user_id=?) AS used,
+                    (SELECT MAX(r.score) FROM results r WHERE r.quiz_id=q.id AND r.user_id=?) AS best,
+                    (SELECT r.id FROM results r WHERE r.quiz_id=q.id AND r.user_id=?
+                     ORDER BY r.submitted_at DESC LIMIT 1) AS last_result
+                    FROM quizzes q JOIN categories c ON c.id=q.category_id
+                    WHERE q.status IN ('published','closed') AND c.active=1 ORDER BY plays DESC, q.created_at DESC""",
+                 uid, uid, uid)
+    for q in found:
+        state = quiz_state(q)
+        full = q["max_attempts"] and q["used"] >= q["max_attempts"]
+        q["group"] = ("done" if full else state if state in ("open", "upcoming") else "done" if q["used"] else "missed")
+    return found
 
 
 def play(uid, quiz_id):
     a = start_attempt(uid, quiz_id)
     if not a:
-        flash("This quiz is not available right now.")
+        flash("You cannot start this quiz now. It may be closed, or you have used all your attempts.")
     else:
         if a["quiz_id"] != quiz_id:
             flash("Please finish this quiz first.")
@@ -947,16 +1335,28 @@ def play(uid, quiz_id):
 
 def quiz_cards(user, quizzes, where):
     if not quizzes:
-        st.info("No quizzes found.")
+        st.info("No quizzes here.")
     for q in quizzes:
         with st.container(border=True, key=f"card_{where}_{q['id']}"):
-            minus = " • Negative marking" if q["negative"] else ""
+            facts = [q["category"], q["test_type"], f"{q['question_count'] or q['bank']} questions", f"{q['minutes']} min"]
+            if q["minus"]:
+                facts.append(f"-{num(q['minus'])} for a wrong answer")
+            if q["max_attempts"]:
+                facts.append(f"{q['used']} of {q['max_attempts']} attempts used")
+            if q["group"] == "upcoming":
+                facts.append("Opens " + when(q["opens"]))
+            elif q["group"] == "open" and q["closes"]:
+                facts.append("Closes " + when(q["closes"]))
+            best = f'<div class="q-meta">Best score: <b>{q["best"]:g}%</b>{grade_tag(q["best"])}</div>' if q["used"] else ""
             st.html(f'<div class="q-name">{esc(q["icon"])} {esc(q["title"])}'
                     f'<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
-                    f'<div class="q-meta">{esc(q["category"])} • {q["question_count"]} questions • '
-                    f'{q["minutes"]} min{minus}</div>')
-            st.button("▶ Play", key=f"cta_{where}_{q['id']}", type="primary", width="stretch",
-                      on_click=play, args=(user["id"], q["id"]))
+                    f'<div class="q-meta">{esc(" • ".join(facts))}</div>{best}')
+            if q["group"] == "open":
+                st.button("▶ Play again" if q["used"] else "▶ Play", key=f"cta_{where}_{q['id']}", type="primary",
+                          width="stretch", on_click=play, args=(user["id"], q["id"]))
+            if q["used"]:
+                st.button("See last result", key=f"last_{where}_{q['id']}", width="stretch", on_click=go, args=("result",),
+                          kwargs={"result_id": q["last_result"]})
 
 
 def home_page(user):
@@ -964,14 +1364,14 @@ def home_page(user):
     streak = live_streak(user)
     fire = f"<div>🔥 {streak} day streak</div>" if streak else ""
     st.html(f'<div class="q-hero"><b>Hello, {esc(user["name"].split()[0])}! 👋</b>'
-            f'Ready to test your knowledge today?{fire}</div>')
+            f'Ready to test your knowledge today? {ur("آج پڑھائی جاری رکھیں")}{fire}</div>')
     a = open_attempt(user["id"])
     if a:
         st.warning(f"Your quiz **{md(a['quiz_title'])}** is still running.")
         st.button("Resume quiz", key="cta_resume", type="primary", width="stretch", on_click=play,
                   args=(user["id"], a["quiz_id"]))
     find = st.text_input("Search quizzes", placeholder="Search quizzes...", label_visibility="collapsed", key="find")
-    quizzes = live_quizzes()
+    quizzes = live_quizzes(user["id"])
     if find.strip():
         word = find.strip().lower()
         quiz_cards(user, [q for q in quizzes if word in (q["title"] + " " + q["category"]).lower()], "find")
@@ -989,12 +1389,22 @@ def home_page(user):
                     st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
                               kwargs={"cat_filter": c["title"]})
     st.subheader("Featured Quizzes")
-    quiz_cards(user, quizzes[:4], "home")
+    # papers not tried yet come first
+    ready = sorted((q for q in quizzes if q["group"] == "open"), key=lambda q: q["used"] > 0)
+    quiz_cards(user, ready[:4], "home")
+    soon = sorted((q for q in quizzes if q["group"] == "upcoming"), key=lambda q: q["opens"])
+    if soon:
+        st.subheader("Coming soon")
+        quiz_cards(user, soon[:3], "soon")
 
 
 def quizzes_page(user):
     st.header("Quizzes")
-    quizzes = live_quizzes()
+    quizzes = live_quizzes(user["id"])
+    groups = {"open": "Open", "done": "Completed", "upcoming": "Upcoming", "missed": "Missed"}
+    group = st.radio("Show", list(groups), horizontal=True, key="quiz_group", format_func=lambda g:
+                     f"{groups[g]} ({sum(q['group'] == g for q in quizzes)})")
+    quizzes = [q for q in quizzes if q["group"] == group]
     names = ["All"] + sorted({q["category"] for q in quizzes})
     wanted = st.session_state.get("cat_filter", "All")
     if wanted not in names:
@@ -1046,7 +1456,7 @@ def play_page(user):
     st.html(f'<div class="q-ask">{esc(q["q"])}</div>')
     for n, option in enumerate(q["o"]):
         chosen = a["answers"][i] == n
-        st.button(f"{'✓' if chosen else 'ABCD'[n]}   {md(option)}", key=f"opt_{i}_{n}", width="stretch",
+        st.button(f"{'✓' if chosen else LETTERS[n]}   {md(option)}", key=f"opt_{i}_{n}", width="stretch",
                   type="primary" if chosen else "secondary", on_click=save_answer, args=(user["id"], a["id"], i, n))
     left = sum(x is None for x in a["answers"])
     with st.container(key="row_move"):
@@ -1054,14 +1464,26 @@ def play_page(user):
         back.button("← Previous", width="stretch", disabled=i == 0, on_click=move, args=(-1,))
         if i < total - 1:
             ahead.button("Next →", key="cta_next", type="primary", width="stretch", on_click=move, args=(1,))
+        elif left:
+            ahead.button("Review & Submit", key="cta_submit", type="primary", width="stretch", on_click=go, args=("play",),
+                         kwargs={"reviewing": a["id"]})
         else:
             ahead.button("Submit quiz", key="cta_submit", type="primary", width="stretch", on_click=submit_quiz,
                          args=(user["id"],))
-    if left and i == total - 1:
-        st.warning(f"{left} question(s) are not answered yet.")
-    if i < total - 1:
-        with st.expander("Finish early"):
-            st.write(f"{left} question(s) are not answered. You cannot come back after submitting.")
+    if st.session_state.get("reviewing") == a["id"] and i == total - 1 and left:
+        with st.container(border=True, key="card_review"):
+            missing = [n + 1 for n, x in enumerate(a["answers"]) if x is None]
+            st.warning(f"{left} not answered: question " + ", ".join(map(str, missing)))
+            st.button(f"Go to question {missing[0]}", width="stretch", on_click=go, args=("play",),
+                      kwargs={"q_index": missing[0] - 1})
+            st.button("Submit anyway", key="submit_anyway", width="stretch", on_click=submit_quiz, args=(user["id"],))
+    with st.expander(f"All questions ({total - left} of {total} answered)"):
+        with st.container(key="nums_play"):
+            for n, col in enumerate(st.columns(total)):
+                col.button(f"{n + 1}{'' if a['answers'][n] is None else ' ✓'}", key=f"pal_{n}", width="stretch",
+                           type="primary" if n == i else "secondary", on_click=go, args=("play",), kwargs={"q_index": n})
+        if i < total - 1:
+            st.write("To finish early, submit here. You cannot come back after submitting.")
             st.button("Submit now", on_click=submit_quiz, args=(user["id"],))
 
 
@@ -1074,11 +1496,17 @@ def result_page(user):
     shown = f"{score:g}%"
     title = ("Excellent!" if score > BADGE_ABOVE else "Well done!" if score >= 60 else
              "Good try!" if score >= 40 else "Keep practising!")
+    attempt = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=? AND submitted_at<=?",
+                  user["id"], r["quiz_id"], r["submitted_at"])["n"]
+    quiz = next((q for q in live_quizzes(user["id"]) if q["id"] == r["quiz_id"]), None)
+    limit = f" of {quiz['max_attempts']}" if quiz and quiz["max_attempts"] else ""
     if st.session_state.pop("party", False) and score >= 60:
         st.balloons()
     st.html(f'<div class="q-mid"><div style="font-size:3.2rem">{"🏆" if score >= 60 else "📚"}</div>'
             f'<div class="q-big">{title}</div><div class="q-meta">{esc(r["quiz_title"])}</div>'
+            f'<div class="q-meta">{esc(r["test_type"])} test • attempt {attempt}{limit} • {when(r["submitted_at"])}</div>'
             f'<div class="q-ring" style="background:conic-gradient(#22C55E {score}%,#E4E3F8 0)"><div>{shown}</div></div>'
+            + f'<div class="q-name">{num(r["marks"])} / {num(r["total_marks"])} marks{grade_tag(score)}</div>'
             + ('<span class="q-badge">🏅 Top Performer!</span>' if score > BADGE_ABOVE else "") + "</div>")
     items = [("Correct", r["correct"]), ("Wrong", r["wrong"]), ("Time", clock(r["seconds"])), ("XP", f"+{r['xp']}")]
     if r["skipped"]:
@@ -1088,7 +1516,8 @@ def result_page(user):
     text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
     st.link_button("📤 Share Score on WhatsApp", "https://wa.me/?text=" + quote(text), width="stretch")
     st.button("Review Answers", type="primary", width="stretch", on_click=go, args=("review",))
-    st.button("Retake Quiz", width="stretch", on_click=play, args=(user["id"], r["quiz_id"]))
+    if quiz and quiz["group"] == "open":
+        st.button("Retake Quiz", width="stretch", on_click=play, args=(user["id"], r["quiz_id"]))
     st.button("Go to Home", width="stretch", on_click=go, args=("home",))
 
 
@@ -1100,7 +1529,7 @@ def review_html(detail):
             css = "q-good" if k == d["c"] else "q-bad" if k == d["a"] else ""
             note = " ✓ Correct" if k == d["c"] else " ✗" if k == d["a"] else ""
             note += " (your answer)" if k == d["a"] else ""
-            lines += f'<div class="q-opt {css}">{"ABCD"[k]}. {esc(option)}<b>{note}</b></div>'
+            lines += f'<div class="q-opt {css}">{LETTERS[k]}. {esc(option)}<b>{note}</b></div>'
         skipped = '<div class="q-meta">Not answered</div>' if d["a"] is None else ""
         why = f'<div class="q-meta" style="margin-top:8px">💡 {esc(d["e"])}</div>' if d["e"] else ""
         out.append(f'<div class="q-rev"><div class="q-name" style="white-space:pre-wrap">{n}. {esc(d["q"])}</div>'
@@ -1114,6 +1543,7 @@ def review_page(user):
         go("home")
         st.rerun()
     st.header("Review Answers")
+    st.html(ur("غلط جوابات دیکھیں"))
     st.html(review_html(json.loads(r["detail"])))
     st.button("Back to result", type="primary", width="stretch", on_click=go, args=("result",))
 
@@ -1147,23 +1577,26 @@ def leaderboard_page(user):
 def profile_page(user):
     st.html(f'<div class="q-mid"><span class="q-av" style="width:76px;height:76px;font-size:1.6rem">'
             f'{initials(user["name"])}</span><div class="q-big">{esc(user["name"])}</div>'
-            f'<div class="q-meta">{esc(user["email"])} {("• " + esc(user["class_name"])) if user["class_name"] else ""}'
+            f'<div class="q-meta">{esc(" • ".join(filter(None, [user["roll_no"], real_email(user), user["class_name"]])))}'
             f'</div></div>')
     s = user_stats(user["id"])
     stats_row([("Total XP", f"{s['xp']:,}"), ("Quizzes", s["taken"]), ("Accuracy", f"{s['accuracy']}%"),
                ("Day streak", live_streak(user))])
+    if s["taken"]:
+        m = one("SELECT AVG(score) AS a, MAX(score) AS b FROM results WHERE user_id=?", user["id"])
+        stats_row([("Average score", f"{float(m['a']):.0f}%"), ("Best score", f"{m['b']:g}%")])
     st.subheader("My results")
     history = rows("SELECT id, quiz_title, score, xp, submitted_at FROM results WHERE user_id=? "
                    "ORDER BY submitted_at DESC LIMIT 20", user["id"])
     if not history:
         st.info("You have not taken a quiz yet.")
     for r in history:
-        st.button(f"{md(r['quiz_title'])}  •  {md(format(r['score'], 'g'))}%  •  {r['xp']} XP  •  "
+        st.button(f"{md(r['quiz_title'])}  •  {md(format(r['score'], 'g'))}% ({md(grade(r['score']))})  •  {r['xp']} XP  •  "
                   f"{md(when(r['submitted_at']))}", key=f"res_{r['id']}", width="stretch",
                   on_click=go, args=("result",), kwargs={"result_id": r["id"]})
     with st.expander("Edit profile"):
         with st.form("profile"):
-            name = st.text_input("Name", user["name"], max_chars=60)
+            name = st.text_input("Name", user["name"], max_chars=80)
             options = CLASSES if user["class_name"] in CLASSES else [user["class_name"]] + CLASSES
             class_name = st.selectbox("Class", options, index=options.index(user["class_name"]))
             if st.form_submit_button("Save", type="primary"):
@@ -1178,12 +1611,12 @@ def profile_page(user):
         with st.expander("Change password"):
             with st.form("password", clear_on_submit=True):
                 old = st.text_input("Current password", type="password", max_chars=200)
-                new = st.text_input("New password (8 or more characters)", type="password", max_chars=200)
+                new = st.text_input("New password (6 or more characters)", type="password", max_chars=200)
                 if st.form_submit_button("Change", type="primary"):
                     if not check_pw(old, user["pw"]):
                         st.error("Current password is wrong.")
-                    elif len(new) < 8:
-                        st.error("Password must be at least 8 characters.")
+                    elif len(new) < MIN_PASSWORD:
+                        st.error(f"Password must be at least {MIN_PASSWORD} characters.")
                     else:
                         with tx() as run:
                             run("UPDATE users SET pw=? WHERE id=?", hash_pw(new), user["id"])
@@ -1205,6 +1638,40 @@ def bottom_nav():
 
 
 # ------------------------------------------------------------------ admin panel
+ICONS = ["📘", "🌍", "🔬", "➗", "📖", "🏛️", "🕌", "💻", "🧪", "⚛️", "🧬", "🧠", "📐", "📊", "🗺️", "⚖️", "💼", "🩺",
+         "🎨", "🎵", "⚽", "🚀", "🏆", "✏️", "🎓"]
+PAPER_EXAMPLE = """1. What is the capital of France?
+a) Berlin
+b) Paris
+c) Rome
+d) Madrid
+Answer: B
+
+2. 5 + 3 = ?
+(A) 7  (B) 8  (C) 9  (D) 10
+Ans: B"""
+
+
+def to(page, **extra):
+    st.session_state.apage = page
+    for key, value in extra.items():
+        st.session_state[key] = value
+
+
+def hero(title, text, urdu=""):
+    st.html(f'<div class="q-hero"><b>{esc(title)}</b>{esc(text)}{"<br>" + ur(urdu) if urdu else ""}</div>')
+
+
+def kpis(items):
+    st.html('<div class="q-kpis">' + "".join(
+        f'<div class="q-kpi" style="background:{color}"><i>{icon}</i><b>{esc(value)}</b><span>{esc(name)}</span></div>'
+        for icon, name, value, color in items) + "</div>")
+
+
+BLUE, PURPLE = "linear-gradient(135deg,#4F46E5,#4338CA)", "linear-gradient(135deg,#7C3AED,#6D28D9)"
+ORANGE, GREEN = "linear-gradient(135deg,#C2410C,#9A3412)", "linear-gradient(135deg,#15803D,#166534)"
+
+
 def confirm(label, key, action, *args):
     """A dangerous button that needs a tick first."""
     sure = st.checkbox("Yes, I am sure", key=f"sure_{key}")
@@ -1213,20 +1680,33 @@ def confirm(label, key, action, *args):
         st.rerun()
 
 
+# ---- dashboard
 def admin_dashboard(user):
-    own = "" if user["role"] == "admin" else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
-    args = () if user["role"] == "admin" else (user["id"],)
+    boss = user["role"] == "admin"
+    own = "" if boss else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
+    args = () if boss else (user["id"],)
     start = day_start(today())
+    hero(f"Hello, {user['name'].split()[0]}! 👋", "Create papers, add MCQs and see how your students are doing.",
+         "کنٹرول پینل — تمام بات ایک جگہ")
     mine = staff_quizzes(user)
-    items = [("Active quizzes", sum(q["status"] == "published" for q in mine)),
-             ("Attempts today", one("SELECT COUNT(*) AS n FROM results r WHERE r.submitted_at>=?" + own, start, *args)["n"])]
-    if user["role"] == "admin":
-        items.insert(0, ("Total students", one("SELECT COUNT(*) AS n FROM users WHERE role='student'")["n"]))
-        items.append(("Active users today",
-                      one("SELECT COUNT(*) AS n FROM users WHERE last_seen>=? AND role='student'", start)["n"]))
-    stats_row(items)
+    items = [("📝", "Active papers", sum(q["status"] == "published" for q in mine), PURPLE),
+             ("🎯", "Attempts today",
+              one("SELECT COUNT(*) AS n FROM results r WHERE r.submitted_at>=?" + own, start, *args)["n"], ORANGE)]
+    if boss:
+        items.insert(0, ("🎓", "Total students", one("SELECT COUNT(*) AS n FROM users WHERE role='student'")["n"], BLUE))
+        items.append(("🔥", "Active users today", one("SELECT COUNT(*) AS n FROM users WHERE last_seen>=? AND "
+                                                     "role='student'", start)["n"], GREEN))
+    kpis(items)
+    st.subheader("Quick actions")
+    with st.container(key="tabs_quick"):
+        cols = st.columns(4 if boss else 2)
+        cols[0].button("✨ Create a paper", key="cta_quick", type="primary", width="stretch", on_click=to, args=("create",))
+        cols[1].button("❓ Add questions", key="quick_q", width="stretch", on_click=to, args=("questions",))
+        if boss:
+            cols[2].button("🗂️ Add a category", key="quick_c", width="stretch", on_click=to, args=("cats",))
+            cols[3].button("👥 Manage users", key="quick_u", width="stretch", on_click=to, args=("users",))
     left, right = st.columns(2)
-    with left:
+    with left, st.container(border=True, key="card_chart"):
         st.subheader("Attempts, last 14 days")
         days = [today() - timedelta(days=n) for n in range(13, -1, -1)]
         found = rows("SELECT r.submitted_at FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
@@ -1237,18 +1717,24 @@ def admin_dashboard(user):
                 counts[d] += 1
         st.bar_chart(pd.DataFrame({"Attempts": list(counts.values())},
                                   index=pd.to_datetime([str(d) for d in days])), color="#4F46E5")
-    with right:
+    with right, st.container(border=True, key="card_top"):
         st.subheader("Top categories")
-        top = rows("SELECT c.title, COUNT(*) AS attempts, AVG(r.score) AS score FROM results r "
+        top = rows("SELECT c.title, c.icon, COUNT(*) AS attempts, AVG(r.score) AS score FROM results r "
                    "JOIN categories c ON c.id=r.category_id WHERE 1=1" + own +
-                   " GROUP BY c.title ORDER BY AVG(r.score) DESC", *args)
-        if top:
-            st.dataframe(pd.DataFrame([{"Category": t["title"], "Average score %": round(float(t["score"]), 1),
-                                        "Attempts": t["attempts"]} for t in top]), hide_index=True)
-        else:
-            st.info("No attempts yet.")
+                   " GROUP BY c.id, c.title, c.icon ORDER BY AVG(r.score) DESC", *args)
+        st.html("".join(f'<div style="margin-bottom:12px"><div class="q-line"><span>{esc(t["icon"])} {esc(t["title"])}</span>'
+                        f'<span>{float(t["score"]):.0f}%</span></div><div class="q-bar"><i style="width:'
+                        f'{float(t["score"]):.0f}%"></i></div><div class="q-meta">{t["attempts"]} attempt{"" if t["attempts"] == 1 else "s"}</div></div>'
+                        for t in top[:6]) or '<div class="q-meta">Average scores show here after the first attempt.</div>')
+    st.subheader("Latest attempts")
+    last = rows("SELECT u.name, u.class_name, r.quiz_title, r.score, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
+                "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
+    st.html("".join(f'<div class="q-row"><span></span><span class="q-av">{initials(r["name"])}</span><div>{esc(r["name"])}'
+                    f'<div class="q-meta">{esc(r["quiz_title"])} • {when(r["submitted_at"])}</div></div>'
+                    f'<span>{r["score"]:g}%{grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-meta">No attempts yet.</div>')
 
 
+# ---- categories
 def icon_data(upload):
     """Returns (data uri, error) for an uploaded PNG, JPG or WebP."""
     data = upload.getvalue()
@@ -1261,81 +1747,273 @@ def icon_data(upload):
     return f"data:image/{kind};base64," + base64.b64encode(data).decode(), None
 
 
-def category_form(cat):
-    c = cat or {"id": "new", "title": "", "icon": "📘", "image": "", "sort_order": 1, "active": 1}
+def category_form(cat, next_order=1):
+    c = cat or {"id": "new", "title": "", "icon": "📘", "image": "", "sort_order": next_order, "active": 1}
     with st.form(f"cat_{c['id']}", clear_on_submit=not cat):
-        title = st.text_input("Title", c["title"], max_chars=60)
+        title = st.text_input("Category name", c["title"], max_chars=60, placeholder="For example: Computer Science")
         a, b = st.columns(2)
-        icon = a.text_input("Icon (emoji)", c["icon"], max_chars=8)
+        icons = ICONS if c["icon"] in ICONS else [c["icon"]] + ICONS
+        icon = a.selectbox("Icon", icons, index=icons.index(c["icon"]))
         order = b.number_input("Display order", 0, 999, int(c["sort_order"]))
-        upload = st.file_uploader("Icon image (optional)", type=["png", "jpg", "jpeg", "webp"])
+        upload = st.file_uploader("Your own icon image (optional)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove icon image") if c["image"] else False
-        active = st.checkbox("Active", bool(c["active"]))
-        sent = st.form_submit_button("Save category", type="primary")
+        active = st.checkbox("Show to students", bool(c["active"]))
+        sent = st.form_submit_button("Save changes" if cat else "➕ Add category", type="primary", width="stretch")
     if not sent:
         return
     image, error = icon_data(upload) if upload else ("" if drop else c["image"], None)
     if not title.strip():
-        error = "Enter a title."
+        error = "Enter a category name."
     if error:
         st.error(error)
         return
-    values = (title.strip(), icon.strip() or "📘", image, int(order), int(active))
+    values = (title.strip(), icon, image, int(order), int(active))
     if cat:
         execute("UPDATE categories SET title=?, icon=?, image=?, sort_order=?, active=? WHERE id=?", *values, cat["id"])
+        st.session_state.pop("edit_cat", None)
     else:
         execute("INSERT INTO categories(title, icon, image, sort_order, active, id) VALUES(?,?,?,?,?,?)", *values, new_id())
-    flash("Category saved.")
+    flash("Category saved." if cat else "Category added.")
     st.rerun()
 
 
+def delete_category(cat_id):
+    # the check is part of the delete, so a category with papers can never disappear
+    gone = execute("DELETE FROM categories WHERE id=? AND id NOT IN (SELECT category_id FROM quizzes)", cat_id)
+    flash("Category deleted." if gone else "This category has papers, so it was not deleted.")
+
+
+def show_category(cat_id, active):
+    execute("UPDATE categories SET active=? WHERE id=?", active, cat_id)
+    flash("Category is visible to students." if active else "Category is hidden from students.")
+
+
 def admin_categories(user):
-    with st.expander("➕ New category"):
-        category_form(None)
-    for c in rows("SELECT c.*, (SELECT COUNT(*) FROM quizzes q WHERE q.category_id=c.id) AS quizzes FROM categories c "
-                  "ORDER BY c.sort_order, c.title"):
-        with st.expander(f"{c['icon']} {md(c['title'])} ({c['quizzes']} quizzes){'' if c['active'] else ' - inactive'}"):
-            category_form(c)
-            if c["quizzes"]:
-                st.caption("To delete this category, first move or delete its quizzes.")
-            else:
-                confirm("Delete category", f"cat_{c['id']}", execute, "DELETE FROM categories WHERE id=?", c["id"])
+    hero("Categories 🗂️", "Add subjects for your papers. Students see them on their home screen.")
+    cats = rows("SELECT c.*, (SELECT COUNT(*) FROM quizzes q WHERE q.category_id=c.id) AS quizzes FROM categories c "
+                "ORDER BY c.sort_order, c.title")
+    left, right = st.columns([2, 3])
+    with left:
+        st.subheader("Add a new category")
+        category_form(None, max([c["sort_order"] for c in cats], default=0) + 1)
+    with right:
+        st.subheader(f"Your categories ({len(cats)})")
+        for c in cats:
+            with st.container(border=True, key=f"card_cat_{c['id']}"):
+                icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
+                state = '<span class="q-tag q-Easy">Visible</span>' if c["active"] else '<span class="q-tag q-off">Hidden</span>'
+                st.html(f'<div class="q-head"><div class="q-tile">{icon}</div><div><div class="q-name">{esc(c["title"])}'
+                        f'{state}</div><div class="q-meta">{c["quizzes"]} paper{"" if c["quizzes"] == 1 else "s"}</div></div></div>')
+                with st.container(key=f"tabs_cat_{c['id']}"):
+                    x, y, z = st.columns(3)
+                    editing = st.session_state.get("edit_cat") == c["id"]
+                    x.button("Close" if editing else "✏️ Edit", key=f"ec_{c['id']}", width="stretch", on_click=to,
+                             args=("cats",), kwargs={"edit_cat": None if editing else c["id"]})
+                    y.button("🙈 Hide" if c["active"] else "👁️ Show", key=f"hc_{c['id']}", width="stretch",
+                             on_click=show_category, args=(c["id"], 0 if c["active"] else 1))
+                    with z.popover("🗑️ Delete", width="stretch"):
+                        if c["quizzes"]:
+                            st.write("First delete its papers or move them to another category.")
+                        else:
+                            confirm("Delete category", f"cat_{c['id']}", delete_category, c["id"])
+                if editing:
+                    category_form(c)
 
 
-def quiz_form(user, quiz):
-    cats = rows("SELECT id, title FROM categories ORDER BY sort_order, title")
-    if not cats:
-        st.info("Create a category first.")
-        return
-    q = quiz or {"id": "new", "title": "", "category_id": cats[0]["id"], "question_count": 10, "minutes": 10,
-                 "difficulty": "Easy", "randomize": 1, "negative": 0}
-    names = {c["id"]: c["title"] for c in cats}
+# ---- create paper
+PAPER_COLUMNS = ["title", "category_id", "difficulty", "test_type", "minutes", "question_count", "marks", "minus",
+                 "max_attempts", "opens", "closes", "randomize", "mix_options"]
+NEW_PAPER = {"title": "", "category_id": "", "difficulty": "Easy", "test_type": "Daily", "minutes": 15, "question_count": 0,
+             "marks": 1, "minus": 0, "max_attempts": 1, "opens": 0, "closes": 0, "randomize": 1, "mix_options": 1}
+
+
+def paper_settings(q, key, names):
+    """All settings of a paper. Returns (values, new category name, error)."""
+    title = st.text_input("Paper name", q["title"], max_chars=100, placeholder="For example: Biology Chapter 1 Test",
+                          key=f"pt_{key}")
+    a, b = st.columns(2)
     ids = list(names)
-    with st.form(f"quiz_{q['id']}", clear_on_submit=not quiz):
-        title = st.text_input("Title", q["title"], max_chars=100)
-        a, b = st.columns(2)
-        cat = a.selectbox("Category", ids, index=ids.index(q["category_id"]) if q["category_id"] in ids else 0,
-                          format_func=lambda i: names.get(i, "?"))
-        level = b.selectbox("Difficulty", LEVELS, index=LEVELS.index(q["difficulty"]))
-        size = a.selectbox("Questions per quiz", QUIZ_SIZES, index=QUIZ_SIZES.index(q["question_count"]))
-        minutes = b.number_input("Time limit (minutes)", 1, 300, int(q["minutes"]))
-        mix = st.checkbox("Randomize questions", bool(q["randomize"]))
-        minus = st.checkbox(f"Negative marking (-{NEGATIVE_MARK} per wrong answer)", bool(q["negative"]))
-        sent = st.form_submit_button("Save quiz", type="primary")
+    category = a.selectbox("Category", ids, index=ids.index(q["category_id"]) if q["category_id"] in ids else 0,
+                           format_func=lambda i: names.get(i, "?"), key=f"pc_{key}")
+    new_category = a.text_input("New category name", max_chars=60, key=f"pn_{key}") if category == "new" else ""
+    level = b.selectbox("Difficulty", LEVELS, index=LEVELS.index(q["difficulty"]), key=f"pl_{key}")
+    kind = a.selectbox("Test type", TEST_TYPES, index=TEST_TYPES.index(q["test_type"]), key=f"py_{key}")
+    minutes = b.number_input("Time limit (minutes)", 1, 300, int(q["minutes"]), key=f"pm_{key}")
+    marks = a.number_input("Marks for a correct answer", 0.25, 100.0, float(q["marks"]), 0.25, key=f"pr_{key}")
+    minus = b.number_input("Marks cut for a wrong answer (0 = off)", 0.0, 100.0, float(q["minus"]), 0.25, key=f"pg_{key}")
+    show = a.number_input("Questions for each student (0 = all)", 0, MAX_ROWS, int(q["question_count"]), key=f"ps_{key}",
+                          help="Example: add 100 questions and write 10 here. Each student gets a different random 10.")
+    tries = b.number_input("Attempts for each student (0 = no limit)", 0, 100, int(q["max_attempts"]), key=f"pa_{key}")
+
+    def day_and_time(label, stamp, clock_default, k):
+        """Optional date and time -> timestamp, 0 when no date is chosen."""
+        old = datetime.fromtimestamp(stamp, TZ) if stamp else None
+        d = a.date_input(f"{label} date (optional)", old.date() if old else None, key=f"{k}d_{key}")
+        t = b.time_input(f"{label} time", old.time() if old else clock_default, key=f"{k}t_{key}")
+        return int(datetime.combine(d, t, TZ).timestamp()) if d else 0
+
+    opens = day_and_time("Opening", q["opens"], day_time(8, 0), "po")
+    closes = day_and_time("Closing", q["closes"], day_time(23, 45), "pz")
+    mix = a.checkbox("Mix the question order", bool(q["randomize"]), key=f"px_{key}")
+    mix_options = b.checkbox("Mix the option order", bool(q["mix_options"]), key=f"pq_{key}")
+    new_category = " ".join(new_category.split())
+    error = ("Enter a paper name." if not title.strip() else
+             "Enter the new category name." if category == "new" and not new_category else
+             "The marks cut cannot be more than the marks for a correct answer." if minus > marks else
+             "The closing time must be after the opening time." if opens and closes and closes <= opens else None)
+    values = dict(zip(PAPER_COLUMNS, (title.strip(), category, level, kind, int(minutes), int(show), float(marks),
+                                      float(minus), int(tries), opens, closes, int(mix), int(mix_options))))
+    return values, new_category, error
+
+
+def save_paper(user, values, new_category, items, publish):
+    """Create the category if needed, the paper and its questions together. Returns the paper id."""
+    quiz_id = new_id()
+    base = time.time_ns() // 1000
+    with tx() as run:
+        if new_category:
+            same = [c for c in dicts(run("SELECT id, title FROM categories")) if c["title"].casefold() == new_category.casefold()]
+            values["category_id"] = same[0]["id"] if same else new_id()
+            if not same:
+                order = run("SELECT COALESCE(MAX(sort_order),0)+1 FROM categories").fetchone()[0]
+                run("INSERT INTO categories(id, title, sort_order) VALUES(?,?,?)", values["category_id"], new_category, order)
+        run(f"INSERT INTO quizzes({', '.join(PAPER_COLUMNS)}, id, status, created_by, created_at) "
+            f"VALUES({','.join('?' * (len(PAPER_COLUMNS) + 4))})", *(values[c] for c in PAPER_COLUMNS), quiz_id,
+            "published" if publish else "draft", user["id"], now())
+        for i, (text, options, correct, why) in enumerate(items):
+            run("INSERT INTO questions(id, quiz_id, question, options, correct, explanation, pos) VALUES(?,?,?,?,?,?,?)",
+                new_id(), quiz_id, text, json.dumps(options), correct, why, base + i)
+    return quiz_id
+
+
+def question_table(table, key):
+    """Editable table of questions. Returns (good questions, problems)."""
+    edited = st.data_editor(
+        pd.DataFrame(table, columns=COLUMNS), key=key, num_rows="dynamic", hide_index=True, width="stretch",
+        column_config={
+            "question": st.column_config.TextColumn("Question", width="large"),
+            "option_a": "Option A", "option_b": "Option B", "option_c": "Option C", "option_d": "Option D",
+            "option_e": "Option E", "correct": st.column_config.SelectboxColumn("Correct", options=list(LETTERS)),
+            "explanation": "Explanation (optional)"})
+    good, problems = check_rows(edited[COLUMNS].values.tolist())
+    if good or problems:
+        st.html(f'<div><span class="q-tag q-Easy">{len(good)} ready</span>' +
+                (f'<span class="q-tag q-Hard">{len(problems)} to fix</span>' if problems else "") + "</div>")
+    if problems:
+        st.warning("Click a cell in the table to fix these:\n\n" + "\n".join(f"- {md(p)}" for p in problems[:12]) +
+                   (f"\n- and {len(problems) - 12} more" if len(problems) > 12 else ""))
+    return good, problems
+
+
+def get_questions(key):
+    """Upload, paste or type MCQs. Returns (good questions, problems)."""
+    ss = st.session_state
+    ver = ss.get("paper_no", 0)
+    how = st.radio("How do you want to add questions?", ["📤 Upload a file", "📋 Paste text", "⌨️ Type in a table"],
+                   horizontal=True, key=f"how_{key}")
+    store = f"rows_{key}_{ver}"
+    if how.startswith("⌨️"):
+        st.caption("Write one question in each row. Use the last empty row to add more. Options C, D and E can stay empty.")
+        return question_table([[""] * 8 for _ in range(10)], f"typed_{key}_{ver}")
+    if how.startswith("📤"):
+        upload = st.file_uploader("Word (.docx), PDF, Excel (.xlsx), CSV or text file",
+                                  type=["docx", "pdf", "xlsx", "csv", "txt"], key=f"file_{key}_{ver}")
+        sample = pd.DataFrame([["What is 2 + 2?", "3", "4", "5", "6", "", "B", "2 + 2 = 4"]], columns=COLUMNS)
+        st.download_button("⬇️ Excel/CSV template", sample.to_csv(index=False).encode("utf-8-sig"),
+                           "qwizly_template.csv", "text/csv", key=f"template_{key}")
+        if upload:
+            data = upload.getvalue()
+            mark = sha(upload.name) + hashlib.sha256(data).hexdigest()
+            if ss.get(store, {}).get("mark") != mark:
+                found, error = read_paper(upload.name, data)
+                ss[store] = {"mark": mark, "rows": found, "error": error}
+        else:
+            ss.pop(store, None)
+    else:
+        text = st.text_area("Paste your MCQs here", height=260, max_chars=200_000, key=f"text_{key}_{ver}",
+                            placeholder=PAPER_EXAMPLE)
+        if text.strip():
+            if ss.get(store, {}).get("mark") != sha(text):
+                found = parse_paper(text)
+                ss[store] = {"mark": sha(text), "rows": found,
+                             "error": None if found else "No MCQs were found. Please check the format shown below."}
+        else:
+            ss.pop(store, None)
+    with st.expander("How should the paper look?"):
+        st.write("Number the questions and mark the options a, b, c, d (2 to 5 options). Write the answer under each question, or an "
+                 "answer key at the end like `1. B  2. C`. If an answer is missing, you can choose it in the table.")
+        st.code(PAPER_EXAMPLE, language=None)
+    got = ss.get(store)
+    if not got:
+        return [], []
+    if got["error"]:
+        st.error(got["error"])
+        return [], []
+    st.write(f"**{len(got['rows'])} questions found.** Please check them, mainly the Correct column.")
+    return question_table(got["rows"], f"edit_{key}_{ver}_{got['mark'][:8]}")
+
+
+def admin_create(user):
+    hero("Create a paper ✨", "Choose the details, add your own MCQs, then publish it for students.",
+         "ورڈ فائل اپ لوڈ کریں — سسٹم خود سوالات اور جواب چیک کرے گا")
+    boss = user["role"] == "admin"
+    ver = st.session_state.get("paper_no", 0)
+    names = {c["id"]: f"{c['icon']} {c['title']}" for c in rows("SELECT * FROM categories ORDER BY sort_order, title")}
+    if boss:
+        names["new"] = "➕ New category"
+    if not names:
+        st.info("There are no categories yet. Please ask the admin to add one.")
+        return
+    with st.container(border=True, key="card_step1"):
+        st.subheader("1. Paper details")
+        values, new_category, setting_error = paper_settings(NEW_PAPER, ver, names)
+    with st.container(border=True, key="card_step2"):
+        st.subheader("2. Questions")
+        good, problems = get_questions("new")
+    with st.container(border=True, key="card_step3"):
+        st.subheader("3. Save")
+        skip = st.checkbox(f"Leave out the {len(problems)} questions that need fixing", key=f"pk_{ver}") if problems else True
+        with st.container(key="tabs_save"):
+            a, b = st.columns(2)
+            draft = a.button("💾 Save as draft", width="stretch", key="save_draft")
+            live = b.button("🚀 Publish paper", width="stretch", key="cta_publish", type="primary")
+        st.caption("Students see only published papers. You can edit a draft later in Papers.")
+        if not (draft or live):
+            return
+        show = values["question_count"]
+        error = (f"Step 1: {setting_error}" if setting_error else
+                 "Fix the questions in step 2, or tick the box above to leave them out." if not skip else
+                 "Add at least one question in step 2 before publishing." if live and not good else
+                 f"You chose {show} questions for each student, but only {len(good)} are ready."
+                 if live and show > len(good) else None)
+        if error:
+            st.error(error)
+            return
+        quiz_id = save_paper(user, values, new_category, good, live)
+        st.session_state.paper_no = ver + 1  # fresh empty page next time
+        st.session_state.pop(f"rows_new_{ver}", None)
+        flash(f"Paper published with {len(good)} questions! 🎉" if live else "Draft saved.")
+        to("papers" if good else "questions", bank_quiz=quiz_id)
+        st.rerun()
+
+
+# ---- papers
+def quiz_form(quiz):
+    names = {c["id"]: c["title"] for c in rows("SELECT id, title FROM categories ORDER BY sort_order, title")}
+    with st.form(f"quiz_{quiz['id']}"):
+        values, _, error = paper_settings(quiz, quiz["id"], names or {quiz["category_id"]: "?"})
+        if quiz["plays"]:
+            st.caption("Results already saved keep their old marks. New settings count from the next attempt.")
+        sent = st.form_submit_button("Save changes", type="primary", width="stretch")
     if not sent:
         return
-    if not title.strip():
-        st.error("Enter a title.")
+    if error:
+        st.error(error)
         return
-    values = (title.strip(), cat, level, int(size), int(minutes), int(mix), int(minus))
-    if quiz:
-        execute("UPDATE quizzes SET title=?, category_id=?, difficulty=?, question_count=?, minutes=?, randomize=?, "
-                "negative=? WHERE id=?", *values, quiz["id"])
-        flash("Quiz moved to draft: it needs more questions." if unpublish_if_short(quiz["id"]) else "Quiz saved.")
-    else:
-        execute("INSERT INTO quizzes(title, category_id, difficulty, question_count, minutes, randomize, negative, id, "
-                "created_by, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)", *values, new_id(), user["id"], now())
-        flash("Quiz saved as draft. Now add questions in Question Bank.")
+    execute(f"UPDATE quizzes SET {', '.join(c + '=?' for c in PAPER_COLUMNS)} WHERE id=?",
+            *(values[c] for c in PAPER_COLUMNS), quiz["id"])
+    st.session_state.pop("edit_quiz", None)
+    flash("Paper moved to draft: it needs more questions." if unpublish_if_short(quiz["id"]) else "Paper saved.")
     st.rerun()
 
 
@@ -1343,42 +2021,73 @@ def delete_quiz(quiz_id):
     with tx() as run:
         run("DELETE FROM questions WHERE quiz_id=?", quiz_id)
         run("DELETE FROM quizzes WHERE id=?", quiz_id)
-    flash("Quiz deleted. Students keep their old results.")
+    flash("Paper deleted. Students keep their old results.")
 
 
 def set_status(user, quiz_id, status):
     quiz = one("SELECT * FROM quizzes WHERE id=?", quiz_id)
-    if not can_edit(user, quiz):
+    if not can_edit(user, quiz) or status not in ("draft", "published", "closed"):
         return
-    if status == "published" and bank_size(quiz_id) < quiz["question_count"]:
-        flash(f"Add at least {quiz['question_count']} questions before publishing.")
+    need = max(1, quiz["question_count"])
+    if status == "published" and bank_size(quiz_id) < need:
+        flash(f"Add at least {need} question(s) before publishing.")
         return
     execute("UPDATE quizzes SET status=? WHERE id=?", status, quiz_id)
-    flash("Quiz published." if status == "published" else "Quiz moved to draft.")
+    flash({"published": "Paper is open for students.", "closed": "Paper closed. Students cannot start it now.",
+           "draft": "Paper moved to draft."}[status])
 
 
-def admin_quizzes(user):
-    with st.expander("➕ New quiz"):
-        quiz_form(user, None)
+def admin_papers(user):
+    hero("Papers 📝", "Edit, publish, close or delete your papers.", "روزانہ، ہفتہ وار اور ماہانہ امتحان")
+    st.button("✨ Create a new paper", key="cta_new", type="primary", width="stretch", on_click=to, args=("create",))
     quizzes = staff_quizzes(user)
+    a, b = st.columns(2)
+    word = a.text_input("Search papers", placeholder="Search by paper or category").strip().lower()
+    show = b.radio("Show", ["All", "Published", "Draft", "Closed"], horizontal=True)
+    quizzes = [q for q in quizzes if word in f"{q['title']} {q['category']}".lower() and
+               show in ("All", q["status"].capitalize())]
     if not quizzes:
-        st.info("You have no quizzes yet.")
+        st.info("No papers here yet.")
     for q in quizzes:
         live = q["status"] == "published"
-        with st.expander(f"{'🟢' if live else '⚪'} {md(q['title'])} - {md(q['category'] or 'No category')} - "
-                         f"{q['bank']} in bank, {q['question_count']} per quiz"):
-            st.button("Unpublish" if live else "Publish", key=f"pub_{q['id']}", type="primary", on_click=set_status,
-                      args=(user, q["id"], "draft" if live else "published"))
-            quiz_form(user, q)
-            confirm("Delete quiz", f"quiz_{q['id']}", delete_quiz, q["id"])
+        with st.container(border=True, key=f"card_quiz_{q['id']}"):
+            state = f'<span class="q-tag {"q-Easy" if live else "q-off"}">{q["status"].capitalize()}</span>'
+            each = q["question_count"] or q["bank"]
+            more = [q["test_type"], f"+{num(q['marks'])} / -{num(q['minus'])} marks",
+                    f"{q['max_attempts']} attempt(s) each" if q["max_attempts"] else "no attempt limit"]
+            more += ["opens " + when(q["opens"])] if q["opens"] else []
+            more += ["closes " + when(q["closes"])] if q["closes"] else []
+            st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
+                    f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
+                    f'<div class="q-meta">{esc(q["category"] or "No category")} • {q["bank"]} questions, {each} for each '
+                    f'student • {q["minutes"]} min • {q["plays"]} attempts</div>'
+                    f'<div class="q-meta">{esc(" • ".join(more))}</div></div></div>')
+            with st.container(key=f"tabs_quiz_{q['id']}"):
+                w, x, y, z = st.columns(4)
+                w.button("🔒 Close" if live else "🔓 Open again" if q["status"] == "closed" else "🚀 Publish", key=f"pub_{q['id']}", width="stretch",
+                         type="secondary" if live else "primary", on_click=set_status,
+                         args=(user, q["id"], "closed" if live else "published"))
+                x.button("❓ Questions", key=f"qq_{q['id']}", width="stretch", on_click=to, args=("questions",),
+                         kwargs={"bank_quiz": q["id"]})
+                editing = st.session_state.get("edit_quiz") == q["id"]
+                y.button("Close" if editing else "✏️ Edit", key=f"eq_{q['id']}", width="stretch", on_click=to,
+                         args=("papers",), kwargs={"edit_quiz": None if editing else q["id"]})
+                with z.popover("🗑️ Delete", width="stretch"):
+                    confirm("Delete paper", f"quiz_{q['id']}", delete_quiz, q["id"])
+            if editing:
+                quiz_form(q)
 
 
+# ---- questions
 def pick_quiz(user, key):
     quizzes = {q["id"]: q for q in staff_quizzes(user)}
     if not quizzes:
-        st.info("Create a quiz first.")
+        st.info("You have no papers yet.")
+        st.button("✨ Create a paper", key="cta_first", type="primary", on_click=to, args=("create",))
         return None
-    picked = st.selectbox("Quiz", list(quizzes), key=key,
+    if st.session_state.get(key) not in quizzes:
+        st.session_state.pop(key, None)
+    picked = st.selectbox("Paper", list(quizzes), key=key,
                           format_func=lambda i: f"{quizzes[i]['title']} ({quizzes[i]['status']})" if i in quizzes else "?")
     return quizzes.get(picked)
 
@@ -1386,14 +2095,17 @@ def pick_quiz(user, key):
 def question_form(quiz_id, item):
     q = item or {"id": "new", "question": "", "options": '["","","",""]', "correct": 0, "explanation": ""}
     options = json.loads(q["options"])
-    with st.form(f"q_{q['id']}", clear_on_submit=False):
-        ver = st.session_state.get("new_q", 0) if not item else 0
-        key = f"{q['id']}_{ver}"
+    ver = 0 if item else st.session_state.get("new_q", 0)
+    key = f"{q['id']}_{ver}"
+    with st.form(f"q_{q['id']}"):
         text = st.text_area("Question", q["question"], max_chars=2000, key=f"qt_{key}")
-        filled = [st.text_input(f"Option {'ABCD'[n]}", options[n], max_chars=500, key=f"q{n}_{key}") for n in range(4)]
-        right = st.radio("Correct option", list("ABCD"), index=q["correct"], horizontal=True, key=f"qc_{key}")
-        why = st.text_area("Explanation (optional)", q["explanation"], max_chars=2000, key=f"qe_{key}")
-        sent = st.form_submit_button("Save question", type="primary")
+        cols = st.columns(2)
+        filled = [cols[n % 2].text_input(f"Option {LETTERS[n]}" + (" (optional)" if n > 1 else ""),
+                                         options[n] if n < len(options) else "", max_chars=500, key=f"q{n}_{key}")
+                  for n in range(5)]
+        right = st.radio("Correct option", list(LETTERS), index=q["correct"], horizontal=True, key=f"qc_{key}")
+        why = st.text_input("Explanation (optional)", q["explanation"], max_chars=2000, key=f"qe_{key}")
+        sent = st.form_submit_button("Save changes" if item else "➕ Add question", type="primary", width="stretch")
     if not sent:
         return
     clean, error = clean_question(text, filled, right, why)
@@ -1403,6 +2115,7 @@ def question_form(quiz_id, item):
     if item:
         execute("UPDATE questions SET question=?, options=?, correct=?, explanation=? WHERE id=?",
                 clean[0], json.dumps(clean[1]), clean[2], clean[3], item["id"])
+        st.session_state.pop("edit_q", None)
     else:
         add_questions(quiz_id, [clean])
         st.session_state.new_q = ver + 1  # fresh empty form
@@ -1412,64 +2125,239 @@ def question_form(quiz_id, item):
 
 def delete_question(question_id, quiz_id):
     execute("DELETE FROM questions WHERE id=?", question_id)
-    flash("Question deleted. The quiz is now a draft: it needs more questions."
+    flash("Question deleted. The paper is now a draft: it needs more questions."
           if unpublish_if_short(quiz_id) else "Question deleted.")
 
 
 def admin_questions(user):
+    hero("Questions ❓", "Add, edit or delete the MCQs of a paper.")
     quiz = pick_quiz(user, "bank_quiz")
     if not quiz:
         return
-    st.caption(f"{quiz['bank']} questions in the bank. The quiz shows {quiz['question_count']}.")
-    with st.expander("➕ Add one question"):
-        question_form(quiz["id"], None)
-    with st.expander("📥 Bulk import (CSV or Excel)"):
-        st.write("Use these columns: " + ", ".join(f"`{c}`" for c in COLUMNS) + ". Write A, B, C or D in `correct`.")
-        sample = pd.DataFrame([["What is 2 + 2?", "3", "4", "5", "6", "B", "2 + 2 = 4"]], columns=COLUMNS)
-        st.download_button("Download template", sample.to_csv(index=False).encode("utf-8-sig"),
-                           "qwizly_template.csv", "text/csv")
-        ver = st.session_state.get("import_no", 0)
-        upload = st.file_uploader("Question file", type=["csv", "xlsx"], key=f"bulk_{quiz['id']}_{ver}")
-        if upload:
-            good, problems = read_bulk(upload.name, upload.getvalue())
-            if problems:
-                st.warning(f"{len(problems)} problem(s). These rows will be skipped:\n\n" +
-                           "\n".join(f"- {md(p)}" for p in problems[:15]))
-            if good:
-                st.dataframe(pd.DataFrame([{"Question": g[0], "Correct answer": g[1][g[2]]} for g in good]),
-                             hide_index=True)
-                if st.button(f"Import {len(good)} questions", type="primary"):
-                    add_questions(quiz["id"], good)
-                    st.session_state.import_no = ver + 1
-                    flash(f"{len(good)} questions imported.")
-                    st.rerun()
+    live = quiz["status"] == "published"
+    st.button("🔒 Close this paper" if live else "🚀 Open this paper for students", key="cta_pub", type="primary", width="stretch",
+              on_click=set_status, args=(user, quiz["id"], "closed" if live else "published"))
+    with st.container(border=True, key="card_addq"):
+        st.subheader("Add questions")
+        way = st.radio("Add", ["One question", "Many questions (file or paste)"], horizontal=True,
+                       label_visibility="collapsed", key="add_way")
+        if way == "One question":
+            question_form(quiz["id"], None)
+        else:
+            good, problems = get_questions("bank")
+            if good and st.button(f"➕ Add {len(good)} questions", type="primary", width="stretch", key="add_many"):
+                add_questions(quiz["id"], good)
+                st.session_state.paper_no = st.session_state.get("paper_no", 0) + 1
+                flash(f"{len(good)} questions added." + (f" {len(problems)} were left out." if problems else ""))
+                st.rerun()
     bank = rows("SELECT * FROM questions WHERE quiz_id=? ORDER BY pos, id", quiz["id"])
+    st.subheader(f"Questions in this paper ({len(bank)})")
     pages = max(1, -(-len(bank) // 20))
     page = st.number_input("Page", 1, pages, 1, key=f"bankpage_{quiz['id']}_{pages}") if pages > 1 else 1
     for n, item in enumerate(bank[(page - 1) * 20:page * 20], (page - 1) * 20 + 1):
-        with st.expander(f"{n}\\. {md(item['question'][:110])}"):
-            question_form(quiz["id"], item)
-            confirm("Delete question", f"q_{item['id']}", delete_question, item["id"], quiz["id"])
+        with st.container(border=True, key=f"card_q_{item['id']}"):
+            st.html(f'<div class="q-name" style="white-space:pre-wrap">{n}. {esc(item["question"])}</div><div class="q-two">' +
+                    "".join(f'<div class="q-opt {"q-good" if k == item["correct"] else ""}">{LETTERS[k]}. {esc(o)}'
+                            f'{" ✓" if k == item["correct"] else ""}</div>'
+                            for k, o in enumerate(json.loads(item["options"]))) + "</div>")
+            with st.container(key=f"tabs_q_{item['id']}"):
+                a, b = st.columns(2)
+                editing = st.session_state.get("edit_q") == item["id"]
+                a.button("Close" if editing else "✏️ Edit", key=f"ei_{item['id']}", width="stretch", on_click=to,
+                         args=("questions",), kwargs={"edit_q": None if editing else item["id"]})
+                with b.popover("🗑️ Delete", width="stretch"):
+                    confirm("Delete question", f"q_{item['id']}", delete_question, item["id"], quiz["id"])
+            if editing:
+                question_form(quiz["id"], item)
+
+
+# ---- results
+def ranked(results):
+    """Best attempt of each student, with rank. Equal scores share a rank."""
+    results = sorted(results, key=lambda x: (-x["score"], x["submitted_at"]))
+    best, tries = {}, {}
+    for x in results:
+        best.setdefault(x["user_id"], x)
+        tries[x["user_id"]] = tries.get(x["user_id"], 0) + 1
+    out = []
+    for n, x in enumerate(best.values(), 1):
+        rank = out[-1]["rank"] if out and out[-1]["score"] == x["score"] else n
+        out.append({**x, "rank": rank, "tries": tries[x["user_id"]]})
+    return out
+
+
+def question_report(details):
+    """How each question went over many answer sheets, hardest first."""
+    stats = {}
+    for sheet in details:
+        for d in sheet:
+            q = stats.setdefault(d.get("i") or d["q"], {"q": d["q"], "n": 0, "ok": 0, "bad": 0})
+            q["n"] += 1
+            q["ok"] += d["a"] == d["c"]
+            q["bad"] += d["a"] is not None and d["a"] != d["c"]
+    return sorted(stats.values(), key=lambda q: q["ok"] / q["n"])
+
+
+def report_html(report):
+    out = ""
+    for q in report:
+        ok, bad = round(100 * q["ok"] / q["n"]), round(100 * q["bad"] / q["n"])
+        name, css = ("Easy", "Easy") if ok >= 75 else ("Moderate", "Medium") if ok >= 50 else ("Hard - teach again", "Hard")
+        where = f'{esc(q["paper"])} • ' if q.get("paper") else ""
+        out += (f'<div class="q-rev"><div class="q-name">{esc(q["q"][:200])}<span class="q-tag q-{css}">{name}</span></div>'
+                f'<div class="q-bar" style="margin:8px 0"><i style="width:{ok}%"></i></div><div class="q-meta">{where}'
+                f'✓ {ok}% correct • ✗ {bad}% wrong • {max(0, 100 - ok - bad)}% skipped • {q["n"]} attempts</div></div>')
+    return out
+
+
+def delete_result(result_id, quiz_id):
+    execute("DELETE FROM results WHERE id=? AND quiz_id=?", result_id, quiz_id)
+    flash("Attempt deleted with its XP. The student can take this paper again.")
+
+
+def file_name(text):
+    return (re.sub(r"[^\w-]+", "_", text).strip("_") or "Qwizly")[:50]
 
 
 def admin_results(user):
+    hero("Results 📈", "Ranking, answer sheets and question analysis of each paper.", "تمام نتائج")
     quiz = pick_quiz(user, "result_quiz")
     if not quiz:
         return
-    found = rows("SELECT u.name, u.class_name, r.score, r.correct, r.wrong, r.skipped, r.seconds, r.submitted_at "
-                 "FROM results r JOIN users u ON u.id=r.user_id WHERE r.quiz_id=? ORDER BY r.submitted_at DESC", quiz["id"])
+    found = rows("SELECT r.*, u.name, u.roll_no, u.class_name FROM results r JOIN users u ON u.id=r.user_id "
+                 "WHERE r.quiz_id=? ORDER BY r.submitted_at", quiz["id"])
     if not found:
-        st.info("Nobody has taken this quiz yet.")
+        st.info("Nobody has taken this paper yet.")
         return
-    stats_row([("Attempts", len(found)), ("Average score", f"{sum(f['score'] for f in found) / len(found):.0f}%"),
-               ("Best score", f"{max(f['score'] for f in found):g}%")])
-    df = pd.DataFrame([{"Student": f["name"], "Class": f["class_name"], "Score %": f["score"], "Correct": f["correct"],
-                        "Wrong": f["wrong"], "Skipped": f["skipped"], "Time": clock(f["seconds"]),
-                        "Submitted": when(f["submitted_at"])} for f in found])
-    st.dataframe(df, hide_index=True)
-    st.download_button("Download CSV", csv_bytes(df), "qwizly_results.csv", "text/csv")
+    best = ranked(found)
+    kpis([("🎓", "Students", len(best), BLUE), ("🎯", "Attempts", len(found), ORANGE),
+          ("📊", "Average of best scores", f"{sum(b['score'] for b in best) / len(best):.0f}%", PURPLE),
+          ("🏆", "Best score", f"{best[0]['score']:g}%", GREEN)])
+    view = st.radio("View", ["🏅 Ranking", "📄 Answer sheets", "🔍 Question analysis"], horizontal=True,
+                    label_visibility="collapsed", key="result_view")
+    if view.startswith("🏅"):
+        table = [{"Rank": b["rank"], "Roll No": b["roll_no"], "Student": b["name"], "Class": b["class_name"],
+                  "Marks": b["marks"], "Total": b["total_marks"], "Percent": b["score"], "Grade": grade(b["score"]),
+                  "Correct": b["correct"], "Wrong": b["wrong"], "Skipped": b["skipped"], "Time": clock(b["seconds"]),
+                  "Attempts": b["tries"], "Submitted": when(b["submitted_at"])} for b in best]
+        st.caption("Each student is ranked by the best attempt.")
+        st.dataframe(pd.DataFrame(table), hide_index=True)
+        st.download_button("⬇️ Download Excel", xlsx_bytes({"Results": table}), file_name(quiz["title"]) + "_results.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    elif view.startswith("🔍"):
+        st.caption("Hardest questions first.")
+        st.html(ur("مشکل سوالات سب سے پہلے"))
+        st.html(report_html(question_report([json.loads(f["detail"]) for f in found])))
+    else:
+        people = {b["user_id"]: b for b in best}
+        who = st.selectbox("Student", list(people), key="sheet_user", format_func=lambda i:
+                           " - ".join(filter(None, [people[i]["roll_no"], people[i]["name"]])) if i in people else "?")
+        tries = [f for f in found if f["user_id"] == who]
+        ids = {f["id"]: f"Attempt {n}: {f['score']:g}% on {when(f['submitted_at'])}" for n, f in enumerate(tries, 1)}
+        if not ids:
+            return
+        chosen = st.selectbox("Attempt", list(ids), key=f"sheet_{who}", format_func=lambda i: ids.get(i, "?"))
+        f = next((x for x in tries if x["id"] == chosen), tries[0])
+        kpis([("📝", "Marks", f"{num(f['marks'])} / {num(f['total_marks'])}", BLUE),
+              ("🏅", "Grade", grade(f["score"]), PURPLE), ("✅", "Correct", f["correct"], GREEN),
+              ("❌", "Wrong", f["wrong"], ORANGE)])
+        with st.popover("🗑️ Delete this attempt"):
+            confirm("Delete attempt", f"result_{f['id']}", delete_result, f["id"], quiz["id"])
+        st.html(review_html(json.loads(f["detail"])))
 
 
+# ---- analytics
+def year_record(user, year):
+    """Two Excel sheets: totals for each student, and every counted paper."""
+    own = "" if user["role"] == "admin" else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
+    args = () if user["role"] == "admin" else (user["id"],)
+    first, last = (int(datetime(y, 1, 1, tzinfo=TZ).timestamp()) for y in (year, year + 1))
+    found = rows("SELECT r.user_id, r.quiz_id, r.quiz_title, r.test_type, r.score, r.marks, r.total_marks, r.submitted_at "
+                 "FROM results r WHERE r.submitted_at>=? AND r.submitted_at<?" + own, first, last, *args)
+    best = {}
+    for x in found:
+        key = x["user_id"], x["quiz_id"]
+        if key not in best or x["score"] > best[key]["score"]:
+            best[key] = x
+    totals, papers = [], []
+    students = rows("SELECT id, name, roll_no, class_name FROM users WHERE role='student' ORDER BY class_name, roll_no, name")
+    for u in students:
+        mine = [x for x in best.values() if x["user_id"] == u["id"]]
+        if not mine and user["role"] != "admin":
+            continue
+        who = {"Roll No": u["roll_no"], "Student": u["name"], "Class": u["class_name"]}
+        line = {**who, "Papers taken": len(mine)}
+        for kind in TEST_TYPES:
+            line[f"{kind} marks"] = round(sum(x["marks"] for x in mine if x["test_type"] == kind), 2)
+            line[f"{kind} total"] = round(sum(x["total_marks"] for x in mine if x["test_type"] == kind), 2)
+        got, full = round(sum(x["marks"] for x in mine), 2), round(sum(x["total_marks"] for x in mine), 2)
+        percent = round(100 * got / full, 1) if full else 0
+        totals.append({**line, "Grand marks": got, "Grand total": full, "Percent": percent,
+                       "Grade": grade(percent) if full else ""})
+        papers += [{**who, "Paper": x["quiz_title"], "Type": x["test_type"], "Marks": x["marks"], "Total": x["total_marks"],
+                    "Percent": x["score"], "Grade": grade(x["score"]), "Submitted": when(x["submitted_at"])}
+                   for x in sorted(mine, key=lambda x: x["submitted_at"])]
+    return xlsx_bytes({"Yearly Record": totals, "Per Paper Detail": papers})
+
+
+def bars(items):
+    return "".join(f'<div style="margin-bottom:12px"><div class="q-line"><span>{esc(name)}</span><span>{value:.0f}%</span></div>'
+                   f'<div class="q-bar"><i style="width:{value:.0f}%"></i></div><div class="q-meta">{esc(note)}</div></div>'
+                   for name, value, note in items) or '<div class="q-meta">No attempts yet.</div>'
+
+
+def admin_analytics(user):
+    hero("Analytics 📊", "Classes, top students, papers and the questions to teach again.", "مکمل رپورٹ")
+    own = "" if user["role"] == "admin" else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
+    args = () if user["role"] == "admin" else (user["id"],)
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="card_classes"):
+        st.subheader("Classes")
+        found = rows("SELECT u.class_name, COUNT(DISTINCT u.id) AS people, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
+                     "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own +
+                     " GROUP BY u.class_name ORDER BY AVG(r.score) DESC", *args)
+        st.html(bars([(f["class_name"] or "No class", float(f["score"]), f"{f['people']} students, {f['n']} attempts")
+                      for f in found]))
+    with right, st.container(border=True, key="card_students"):
+        st.subheader("Top students")
+        found = rows("SELECT u.name, u.roll_no, u.class_name, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
+                     "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own +
+                     " GROUP BY u.id, u.name, u.roll_no, u.class_name ORDER BY AVG(r.score) DESC, COUNT(*) DESC LIMIT 10", *args)
+        st.html(bars([(f"{i}. {f['name']}", float(f["score"]),
+                       ", ".join(filter(None, [f["roll_no"], f["class_name"], f"{f['n']} attempts"])))
+                      for i, f in enumerate(found, 1)]))
+    st.subheader("Papers")
+    found = rows("SELECT r.quiz_title, r.test_type, COUNT(*) AS n, AVG(r.score) AS score, MAX(r.score) AS best, "
+                 "MIN(r.score) AS low FROM results r WHERE 1=1" + own + " GROUP BY r.quiz_id, r.quiz_title, r.test_type "
+                 "ORDER BY MAX(r.submitted_at) DESC", *args)
+    if found:
+        st.dataframe(pd.DataFrame([{"Paper": f["quiz_title"], "Type": f["test_type"], "Attempts": f["n"],
+                                    "Average %": round(float(f["score"]), 1), "Best %": f["best"], "Lowest %": f["low"]}
+                                   for f in found]), hide_index=True)
+    st.subheader("Hard questions")
+    st.caption("Less than half of the answers were correct (from the latest 1,000 attempts). Good for a revision class.")
+    sheets = {}
+    for f in rows("SELECT r.quiz_title, r.detail FROM results r WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 1000",
+                  *args):
+        sheets.setdefault(f["quiz_title"], []).append(json.loads(f["detail"]))
+    hard = [{**q, "paper": paper} for paper, details in sheets.items() for q in question_report(details)
+            if q["n"] >= 2 and q["ok"] / q["n"] < 0.5]
+    st.html(report_html(sorted(hard, key=lambda q: q["ok"] / q["n"])[:10]) or
+            '<div class="q-meta">Nothing below 50%. Good sign!</div>')
+    with st.container(border=True, key="card_year"):
+        st.subheader("Yearly record")
+        st.caption("Daily, weekly and monthly totals for each student. The best attempt of each paper is counted.")
+        oldest = one("SELECT MIN(submitted_at) AS t FROM results")["t"]
+        first = datetime.fromtimestamp(oldest, TZ).year if oldest else today().year
+        year = st.selectbox("Year", list(range(today().year, first - 1, -1)))
+        if st.button("Prepare Excel file", key="make_year"):
+            st.session_state.year_file = (year, year_record(user, year))
+        if st.session_state.get("year_file", (0,))[0] == year:
+            st.download_button("⬇️ Download yearly record", st.session_state.year_file[1], f"Qwizly_record_{year}.xlsx",
+                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="get_year")
+
+
+# ---- users
 def reset_weekly():
     execute("INSERT INTO settings(k, v) VALUES('weekly_reset', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", str(now()))
     flash("Weekly leaderboard was reset. Total XP is not changed.")
@@ -1491,73 +2379,244 @@ def set_role(uid, role):
 
 def toggle_ban(uid, banned):
     execute("UPDATE users SET banned=? WHERE id=?", banned, uid)
-    flash("User banned." if banned else "User unbanned.")
+    flash("User blocked." if banned else "User can log in again.")
+
+
+STUDENT_COLUMNS = ["roll_no", "name", "class_name", "password", "email"]
+STUDENT_HEADS = {"roll_no": ["rollno", "rollnumber", "roll", "id", "studentid"], "name": ["name", "studentname", "fullname"],
+                 "class_name": ["classname", "class", "section"], "password": ["password", "pass"],
+                 "email": ["email", "emailaddress"]}
+
+
+def read_students(name, data):
+    """Read a class list. Returns (list of students, problems)."""
+    try:
+        if name.lower().endswith(".xlsx"):
+            df = pd.read_excel(io.BytesIO(data), dtype=str, keep_default_na=False)
+        else:
+            df = pd.read_csv(io.StringIO(plain_text(data)), dtype=str, keep_default_na=False)
+    except Exception:
+        return [], ["The file could not be read. Please use the template."]
+    where = {re.sub(r"[^a-z]", "", str(c).lower()): c for c in df.columns}
+    cols = {key: next((where[h] for h in heads if h in where), None) for key, heads in STUDENT_HEADS.items()}
+    if not cols["name"] or not (cols["roll_no"] or cols["email"]):
+        return [], ["The first row must have the headings roll_no and name. Please use the template."]
+    good, problems = [], []
+    for n, line in enumerate(df.fillna("").to_dict("records"), 2):
+        x = {k: " ".join(str(line[c]).split()) if c else "" for k, c in cols.items()}
+        if not any(x.values()):
+            continue
+        x["email"] = x["email"].lower()
+        error = check_person(x["name"], x["email"], x["roll_no"])
+        if not error and x["password"] and len(x["password"]) < MIN_PASSWORD:
+            error = f"Password must be at least {MIN_PASSWORD} characters."
+        problems.append(f"Row {n}: {error}") if error else good.append({**x, "row": n})
+    return good, problems
+
+
+def import_students(people):
+    """Add many students at once. Returns (added, problems). Existing accounts are never changed."""
+    letters = "abcdefghjkmnpqrstuvwxyz23456789"
+    ready = []
+    for x in people:
+        password = x["password"] or "".join(pysecrets.choice(letters) for _ in range(8))
+        ready.append((x, password, hash_pw(password)))
+    added, problems = [], []
+    boss = str(secret("ADMIN_EMAIL")).strip().lower()
+    with tx() as run:
+        for x, password, hashed in ready:
+            uid = new_id()
+            if x["email"] and x["email"] == boss or not run(
+                    "INSERT INTO users(id, name, email, roll_no, class_name, pw, created_at) VALUES(?,?,?,?,?,?,?) "
+                    "ON CONFLICT DO NOTHING", uid, x["name"], x["email"] or "#" + uid, x["roll_no"], x["class_name"], hashed,
+                    now()).rowcount:
+                problems.append(f"Row {x['row']}: {x['roll_no'] or x['email']} already has an account")
+            else:
+                added.append({"Roll No": x["roll_no"], "Name": x["name"], "Class": x["class_name"], "Email": x["email"],
+                              "Password": password})
+    return added, problems
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def add_student_form():
+    ver = st.session_state.get("student_no", 0)
+    with st.form("add_student"):
+        a, b = st.columns(2)
+        name = a.text_input("Name", max_chars=80, key=f"sn_{ver}")
+        roll = b.text_input("Roll No", max_chars=40, placeholder="For example: STU-101", key=f"sr_{ver}")
+        class_name = a.text_input("Class", max_chars=60, placeholder="For example: 10th-A", key=f"sc_{ver}")
+        email = b.text_input("Email (optional)", max_chars=200, key=f"se_{ver}")
+        password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{ver}")
+        sent = st.form_submit_button("➕ Add student", type="primary", width="stretch")
+    if sent:
+        _, error = sign_up(name, email, password, class_name, roll)
+        if error:
+            st.error(error.replace(" Please log in.", ""))
+        else:
+            st.session_state.student_no = ver + 1
+            flash(f"{' '.join(name.split())} was added.")
+            st.rerun()
+
+
+def import_form():
+    ss = st.session_state
+    st.write("Upload an Excel or CSV list. `roll_no` and `name` are needed. `class_name`, `password` and `email` are optional. "
+             "If a password is empty, a random one is made and you can download it here.")
+    sample = [{"roll_no": "STU-201", "name": "Student One", "class_name": "10th-A", "password": "", "email": ""},
+              {"roll_no": "STU-202", "name": "Student Two", "class_name": "10th-A", "password": "", "email": ""}]
+    st.download_button("⬇️ Download template", xlsx_bytes({"Students": sample}), "students_template.xlsx", XLSX)
+    ver = ss.get("list_no", 0)
+    upload = st.file_uploader("Student list", type=["xlsx", "csv"], key=f"list_{ver}")
+    if upload:
+        good, problems = read_students(upload.name, upload.getvalue())
+        if problems:
+            st.warning("These rows will be left out:\n\n" + "\n".join(f"- {md(p)}" for p in problems[:15]))
+        if good:
+            st.dataframe(pd.DataFrame(good)[["roll_no", "name", "class_name", "email"]], hide_index=True)
+            if st.button(f"Add {len(good)} students", type="primary", width="stretch", key="do_import"):
+                with st.spinner("Adding students..."):
+                    ss.import_report = import_students(good)
+                ss.list_no = ver + 1
+                st.rerun()
+    if ss.get("import_report"):
+        added, problems = ss.import_report
+        st.success(f"{len(added)} students added." + (f" {len(problems)} left out." if problems else ""))
+        if problems:
+            st.warning("\n".join(f"- {md(p)}" for p in problems[:15]))
+        if added:
+            st.download_button("⬇️ Download login list (Roll No and password)", xlsx_bytes({"Logins": added}),
+                               "student_logins.xlsx", XLSX, key="logins")
+            st.caption("Download it now. Passwords cannot be seen again later.")
+
+
+def edit_user_form(u):
+    with st.form(f"user_{u['id']}"):
+        a, b = st.columns(2)
+        name = a.text_input("Name", u["name"], max_chars=80, key=f"un_{u['id']}")
+        roll = b.text_input("Roll No", u["roll_no"], max_chars=40, key=f"ur_{u['id']}")
+        class_name = a.text_input("Class", u["class_name"], max_chars=60, key=f"uc_{u['id']}")
+        email = b.text_input("Email", real_email(u), max_chars=200, key=f"ue_{u['id']}")
+        password = a.text_input("New password (leave empty to keep the old one)", type="password", max_chars=200,
+                                key=f"up_{u['id']}_{st.session_state.get('pw_no', 0)}")
+        sent = st.form_submit_button("Save changes", type="primary", width="stretch")
+    if not sent:
+        return
+    name, roll, email = " ".join(name.split()), roll.strip(), email.strip().lower()
+    error = check_person(name, email, roll)
+    if not error and password and len(password) < MIN_PASSWORD:
+        error = f"Password must be at least {MIN_PASSWORD} characters."
+    if not error and one("SELECT id FROM users WHERE id<>? AND (email=? OR (roll_no<>'' AND LOWER(roll_no)=?))",
+                         u["id"], email or "#", roll.lower()):
+        error = "Another account already uses this Roll No or email."
+    if error:
+        st.error(error)
+        return
+    with tx() as run:
+        # a changed email must be proved again before Google login can use this account's password
+        run("UPDATE users SET name=?, roll_no=?, class_name=?, email=?, verified=CASE WHEN email=? THEN verified ELSE 0 END "
+            "WHERE id=?", name, roll, class_name.strip(), email or "#" + u["id"], email or "#" + u["id"], u["id"])
+        if password:
+            run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=?", hash_pw(password), u["id"])
+            run("DELETE FROM tokens WHERE user_id=?", u["id"])
+    st.session_state.pw_no = st.session_state.get("pw_no", 0) + 1
+    flash("User saved." + (" Password changed." if password else ""))
+    st.rerun()
 
 
 def admin_users(user):
-    with st.expander("🔄 Weekly leaderboard reset"):
+    hero("Users 👥", "Add students, import a class list, make teachers and manage accounts.",
+         "طلباء کے اکاؤنٹس بنائیں، ترمیم کریں یا حذف کریں")
+    view = st.radio("Users", ["👥 All users", "➕ Add student", "📥 Import class list", "🔄 Weekly reset"], horizontal=True,
+                    label_visibility="collapsed", key="users_view")
+    if view.startswith("➕"):
+        add_student_form()
+        return
+    if view.startswith("📥"):
+        with st.container(border=True, key="card_import"):
+            import_form()
+        return
+    st.session_state.pop("import_report", None)  # holds passwords, so it goes when the page is left
+    if view.startswith("🔄"):
         st.write("The weekly board restarts by itself every Monday. Use this to restart it now.")
         confirm("Reset weekly leaderboard", "weekly", reset_weekly)
-    a, b = st.columns(2)
-    word = a.text_input("Search by name, email or class").strip().lower()
-    role = b.selectbox("Show", ["All", "student", "teacher", "admin"])
+        return
+    a, b, c = st.columns(3)
+    word = a.text_input("Search by name, Roll No or email").strip().lower()
+    classes = [x["class_name"] for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' ORDER BY class_name")]
+    class_name = b.selectbox("Class", ["All"] + classes, key="class_filter")
+    role = c.selectbox("Role", ["All", "student", "teacher", "admin"], key="role_filter")
     like = f"%{word}%"
-    found = rows("SELECT * FROM users WHERE (LOWER(name) LIKE ? OR email LIKE ? OR LOWER(class_name) LIKE ?) "
-                 "AND (?='All' OR role=?) ORDER BY created_at DESC LIMIT 100", like, like, like, role, role)
-    st.caption(f"{len(found)} user(s) shown" + (". Search to find others." if len(found) == 100 else ""))
+    found = rows("""SELECT u.*, (SELECT COUNT(*) FROM results r WHERE r.user_id=u.id) AS taken,
+                    (SELECT AVG(r.score) FROM results r WHERE r.user_id=u.id) AS average FROM users u
+                    WHERE (LOWER(u.name) LIKE ? OR u.email LIKE ? OR LOWER(u.roll_no) LIKE ?)
+                    AND (?='All' OR u.class_name=?) AND (?='All' OR u.role=?)
+                    ORDER BY u.class_name, u.roll_no, u.name LIMIT 300""", like, like, like, class_name, class_name, role, role)
+    st.caption(f"{len(found)} user(s) shown" + (". Search to find others." if len(found) == 300 else ""))
     if not found:
         return
-    st.dataframe(pd.DataFrame([{"Name": u["name"], "Email": u["email"], "Class": u["class_name"], "Role": u["role"],
-                                "Status": "Banned" if u["banned"] else "Active", "Joined": when(u["created_at"])}
+    st.dataframe(pd.DataFrame([{"Roll No": u["roll_no"], "Name": u["name"], "Class": u["class_name"],
+                                "Email": real_email(u), "Role": u["role"], "Status": "Blocked" if u["banned"] else "Active",
+                                "Attempts": u["taken"], "Average %": round(float(u["average"]), 1) if u["taken"] else None}
                                for u in found]), hide_index=True)
     people = {u["id"]: u for u in found}
     picked = st.selectbox("Manage user", list(people), index=None, placeholder="Choose a user", key="manage",
-                          format_func=lambda i: f"{people[i]['name']} - {people[i]['email']}" if i in people else "?")
+                          format_func=lambda i: f"{people[i]['name']} - {login_name(people[i])}" if i in people else "?")
     if picked not in people:
         return
     u = people[picked]
     s = user_stats(picked)
-    stats_row([("Total XP", f"{s['xp']:,}"), ("Quizzes", s["taken"]), ("Accuracy", f"{s['accuracy']}%")])
-    history = rows("SELECT quiz_title, score, xp, submitted_at FROM results WHERE user_id=? ORDER BY submitted_at DESC "
-                   "LIMIT 200", picked)
+    kpis([("⭐", "Total XP", f"{s['xp']:,}", BLUE), ("📝", "Attempts", s["taken"], PURPLE),
+          ("🎯", "Accuracy", f"{s['accuracy']}%", GREEN)])
+    history = rows("SELECT quiz_title, marks, total_marks, score, xp, submitted_at FROM results WHERE user_id=? "
+                   "ORDER BY submitted_at DESC LIMIT 200", picked)
     if history:
-        st.dataframe(pd.DataFrame([{"Quiz": h["quiz_title"], "Score %": h["score"], "XP": h["xp"],
+        st.dataframe(pd.DataFrame([{"Paper": h["quiz_title"], "Marks": f"{num(h['marks'])} / {num(h['total_marks'])}",
+                                    "Percent": h["score"], "Grade": grade(h["score"]), "XP": h["xp"],
                                     "Date": when(h["submitted_at"])} for h in history]), hide_index=True)
+    edit_user_form(u)
     if picked == user["id"]:
-        st.info("This is your own account, so ban, role and delete are off.")
+        st.info("This is your own account, so block, role and delete are off.")
         return
-    st.button("Unban user" if u["banned"] else "Ban user", on_click=toggle_ban, args=(picked, 0 if u["banned"] else 1))
     roles = ["student", "teacher", "admin"]
-    new_role = st.selectbox("Role", roles, index=roles.index(u["role"]), key=f"role_{picked}")
-    st.button("Save role", disabled=new_role == u["role"], on_click=set_role, args=(picked, new_role))
-    with st.form(f"newpw_{picked}", clear_on_submit=True):
-        password = st.text_input("Set a new password for this user", type="password", max_chars=200)
-        if st.form_submit_button("Set password"):
-            if len(password) < 8:
-                st.error("Password must be at least 8 characters.")
-            else:
-                with tx() as run:
-                    run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=?", hash_pw(password), picked)
-                    run("DELETE FROM tokens WHERE user_id=?", picked)
-                st.success("Password set.")
-    confirm("Delete user and all results", f"user_{picked}", delete_user, picked, user["id"])
+    new_role = st.selectbox("Change role", roles, index=roles.index(u["role"]), key=f"role_{picked}")
+    with st.container(key="tabs_user"):
+        a, b, c = st.columns(3)
+        a.button("Save role", disabled=new_role == u["role"], width="stretch", on_click=set_role, args=(picked, new_role))
+        b.button("✅ Unblock user" if u["banned"] else "⛔ Block user", width="stretch", on_click=toggle_ban, key="block_user",
+                 args=(picked, 0 if u["banned"] else 1))
+        with c.popover("🗑️ Delete user", width="stretch"):
+            st.write("This also deletes all results of this user.")
+            confirm("Delete user", f"user_{picked}", delete_user, picked, user["id"])
 
 
 def admin_panel(user):
-    st.html(f'<div class="q-top">{logo(40)} Qwizly {"Admin" if user["role"] == "admin" else "Teacher"} Panel</div>')
-    sections = {"Dashboard": admin_dashboard, "Quizzes": admin_quizzes, "Question Bank": admin_questions,
-                "Results": admin_results}
-    if user["role"] == "admin":
-        sections.update({"Categories": admin_categories, "Users & Leaderboard": admin_users})
-    with st.container(key="row_top"):
-        a, b = st.columns(2)
-        a.button("Student view", width="stretch", on_click=lambda: st.session_state.update(student_view=True, page="home"))
-        b.button("Log out", width="stretch", on_click=log_out)
-    if user["role"] == "admin" and not secret("DATABASE_URL"):
+    boss = user["role"] == "admin"
+    pages = {"dash": ("🏠 Dashboard", admin_dashboard), "create": ("✨ Create Paper", admin_create),
+             "papers": ("📝 Papers", admin_papers), "questions": ("❓ Questions", admin_questions),
+             "results": ("📈 Results", admin_results), "analytics": ("📊 Analytics", admin_analytics)}
+    if boss:
+        pages["cats"] = ("🗂️ Categories", admin_categories)
+        pages["users"] = ("👥 Users", admin_users)
+    page = st.session_state.get("apage", "dash")
+    page = page if page in pages else "dash"
+    if page != "users":
+        st.session_state.pop("import_report", None)
+    st.html(f'<div class="q-top">{logo(44)} Qwizly {"Admin" if boss else "Teacher"}</div>')
+    with st.container(key="tabs_admin"):
+        for col, (name, (label, _)) in zip(st.columns(len(pages)), pages.items()):
+            col.button(label, key=f"anav_{name}", width="stretch", type="primary" if name == page else "secondary",
+                       on_click=to, args=(name,))
+    if boss and not secret("DATABASE_URL"):
         st.warning("Data is saved in a temporary file. On Streamlit Cloud it is lost when the app restarts. "
                    "Add DATABASE_URL in the app secrets before real students join.")
-    section = st.radio("Section", list(sections), horizontal=True, label_visibility="collapsed", key="section")
-    sections[section](user)
+    pages[page][1](user)
+    st.divider()
+    with st.container(key="row_top"):
+        a, b = st.columns(2)
+        a.button("📱 Student view", width="stretch", on_click=lambda: st.session_state.update(student_view=True, page="home"))
+        b.button("Log out", width="stretch", on_click=log_out)
 
 
 # ------------------------------------------------------------------ start
@@ -1597,3 +2656,4 @@ def main():
 
 
 main()
+
