@@ -1093,9 +1093,6 @@ def logo(size):
 TROPHY = """<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M20 10h24v16a12 12 0 0 1-24 0z" fill="#F97316"/>
 <path d="M20 14h-9c0 10 4 15 10 16M44 14h9c0 10-4 15-10 16" fill="none" stroke="#F97316" stroke-width="4" stroke-linecap="round"/>
 <path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>"""
-BOOKS = """<svg viewBox="0 0 120 56" width="132" height="62" aria-hidden="true"><rect x="14" y="40" width="70" height="12" rx="3" fill="#4F46E5"/>
-<rect x="20" y="27" width="60" height="12" rx="3" fill="#A5B4FC"/><rect x="26" y="14" width="50" height="12" rx="3" fill="#7C3AED"/>
-<path d="M92 52 L104 12" stroke="#F97316" stroke-width="7"/><path d="M89 51 l6 2 -5 3z" fill="#1B1B3A"/></svg>"""
 CROWN = """<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>"""
 
 # Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
@@ -1154,6 +1151,19 @@ header[data-testid="stHeader"]{background:transparent}
 .stApp [class*="st-key-nums_"] button{padding:0;width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;border-width:2px;border-color:#4F46E5}
 .q-page{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 24px;flex-wrap:wrap;margin-top:6px}
 .q-page h2{margin:0}.q-page p{margin:4px 0 0;color:#5B5D78}.q-page .q-ur{color:#5B5D78;font-size:1.05rem}
+.q-poster{background:#312E81;border-radius:12px;padding:32px 28px 28px;color:#fff}
+.stApp .q-poster h1{color:#fff;font-size:2rem;font-weight:600;line-height:1.2;margin:0;padding:0}.stApp .q-poster p{color:#D5D7F7;margin:8px 0 22px}
+.q-people{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.q-people figure,.q-crew figure{margin:0;overflow:hidden}
+.q-people svg,.q-people img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+.q-people figcaption{text-align:center;font-weight:700;font-size:.9rem;padding-top:6px}
+.q-small{grid-template-columns:repeat(6,1fr)}
+.q-banner{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:#E4E7FF;border-radius:12px;overflow:hidden;min-height:112px}
+.q-banner>div:first-child{padding:18px 0 18px 20px;align-self:center;min-width:0}.q-banner h2{margin:0}.q-banner p{margin:4px 0 0;color:#44465E}
+.q-banner .q-tag{margin:8px 0 0}.q-crew{display:flex;align-self:stretch;flex:none}.q-crew figcaption{display:none}
+.q-crew figure{width:86px}.q-crew svg,.q-crew img{display:block;width:100%;height:100%;min-height:112px;max-height:150px;object-fit:cover}
+@media(max-width:640px){.q-poster{padding:18px 16px 16px}.stApp .q-poster h1{font-size:1.3rem}.stApp .q-poster p{margin:4px 0 12px;font-size:.9rem}
+ .q-poster .q-people{grid-template-columns:repeat(6,1fr);gap:5px}.q-poster .q-people figcaption{display:none}.q-poster .q-people svg,.q-poster .q-people img{border-radius:5px}
+ .q-crew figure{width:64px}.q-crew figure:nth-child(3){display:none}}
 .q-top{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:600;color:#1B1B3A;min-width:0}
 .q-top>div span{font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:700;color:#4F46E5;margin-left:8px}
 .q-school{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#5B5D78;font-size:.95rem;overflow-wrap:anywhere}
@@ -1199,6 +1209,8 @@ header[data-testid="stHeader"]{background:transparent}
 .q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#4F46E5,#7C3AED);color:#fff;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
+.q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
+.q-parade svg,.q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
 .q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
@@ -1237,7 +1249,7 @@ def facts_html(items):
 
 @st.cache_data(ttl=300, show_spinner=False)
 def school_info(url):
-    return {x["k"]: x["v"] for x in rows("SELECT k, v FROM settings WHERE k IN ('school_name','school_line','school_logo')")}
+    return {x["k"]: x["v"] for x in rows("SELECT k, v FROM settings WHERE k IN ('school_name','school_line','school_logo','photos')")}
 
 
 def school_line():
@@ -1248,6 +1260,98 @@ def school_line():
 
 def brand_bar(role=""):
     st.html(f'<div class="q-top">{logo(36)}<div>Qwizly{f"<span>{role}</span>" if role else ""}</div>{school_line()}</div>')
+
+
+# ---- people of the login page and page headers (drawn for Qwizly, 160 x 200)
+def draw_person(skin, back, clothes, hair_back="", hair_front="", extra="", behind=""):
+    dark = "#1B1B3A"
+    return (f'<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="160" height="200" fill="{back}"/>'
+            f'{behind}{hair_back}<path d="M69 108h22v34a11 11 0 0 1-22 0z" fill="{skin}"/><path d="M69 118q11 10 22 0v8q-11 9-22 0z" fill="#000" opacity=".12"/>'
+            f'{clothes}<ellipse cx="80" cy="86" rx="26" ry="31" fill="{skin}"/><circle cx="54" cy="88" r="5" fill="{skin}"/>'
+            f'<circle cx="106" cy="88" r="5" fill="{skin}"/><circle cx="70" cy="87" r="2.8" fill="{dark}"/><circle cx="90" cy="87" r="2.8" fill="{dark}"/>'
+            f'<path d="M64 79q6-4 11 0M85 79q5-4 11 0" fill="none" stroke="{dark}" stroke-width="2.2" stroke-linecap="round"/>'
+            f'<path d="M80 89v7q-3 1-3 0" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="2" stroke-linecap="round"/>'
+            f'<path d="M71 102q9 9 18 0z" fill="#fff" stroke="{dark}" stroke-width="1.6" stroke-linejoin="round"/>{hair_front}{extra}</svg>')
+
+
+BODY = '<path d="M14 200c0-44 22-58 52-62q14 12 28 0c30 4 52 18 52 62z" fill="{}"/>'
+SHORT_HAIR = '<path d="M53 84c-4-34 12-42 30-42 20 0 28 16 24 42-3-12-8-18-14-20-12 4-28 2-34-2-3 6-5 12-6 22z" fill="#231F2E"/>'
+GLASSES = ('<g fill="#fff" fill-opacity=".25" stroke="#1B1B3A" stroke-width="2.4"><circle cx="69" cy="88" r="9"/><circle cx="91" cy="88" r="9"/>'
+           '<path d="M78 88h4"/></g>')
+COAT = (BODY.format("#FFFFFF") + '<path d="M66 138l14 30 14-30q-14 10-28 0z" fill="{}"/><path d="M66 138l-10 12 22 34M94 138l10 12-22 34" fill="none" '
+        'stroke="#C9CBDD" stroke-width="2.5" stroke-linejoin="round"/>')
+SCARF_BACK = '<path d="M46 92c0-38 14-54 34-54s34 16 34 54c0 24 4 42 10 54H36c6-12 10-30 10-54z" fill="{}"/>'
+SCARF_FRONT = ('<path d="M50 96c-4-40 12-56 30-56s34 16 30 56c-1-26-12-38-30-38S51 70 50 96z" fill="{0}"/>'
+               '<path d="M50 94c4 20 16 27 30 27s26-7 30-27c4 24 2 40-8 50-14 10-32 10-44 0-10-10-12-26-8-50z" fill="{0}"/>'
+               '<path d="M58 128q22 16 46 2" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2.5"/>')
+PEOPLE = {
+    "Student": draw_person(
+        "#D9A27A", "#C7D2FE", BODY.format("#4F46E5") + '<path d="M66 138l14 12 14-12-6-3q-8 5-16 0z" fill="#fff"/>'
+        '<path d="M42 146l6 54M118 146l-6 54" stroke="#F97316" stroke-width="11"/>', "", SHORT_HAIR,
+        '<path d="M52 172q15-8 28 0 13-8 28 0v28H52z" fill="#fff" stroke="#1B1B3A" stroke-width="2.2"/><path d="M80 172v28" stroke="#1B1B3A" '
+        'stroke-width="2.2"/><path d="M59 180q8-3 14 0M59 188q8-3 14 0M87 180q8-3 14 0M87 188q8-3 14 0" fill="none" stroke="#A5B4FC" stroke-width="2.2"/>'),
+    "Scientist": draw_person(
+        "#E3B18C", "#BAE6FD", COAT.format("#7C3AED"), SCARF_BACK.format("#7C3AED"), SCARF_FRONT.format("#7C3AED"),
+        GLASSES + '<path d="M118 142h16M122 142v18l-14 28a6 6 0 0 0 5 9h26a6 6 0 0 0 5-9l-14-28v-18" fill="#fff" fill-opacity=".85" stroke="#1B1B3A" '
+        'stroke-width="2.4" stroke-linejoin="round"/><path d="M116 176h20l7 14a4 4 0 0 1-4 6h-26a4 4 0 0 1-4-6z" fill="#22C55E"/>'
+        '<circle cx="124" cy="184" r="2.6" fill="#fff"/><circle cx="131" cy="190" r="2" fill="#fff"/>'),
+    "Engineer": draw_person(
+        "#C68B62", "#FED7AA", BODY.format("#1E3A8A") + '<path d="M30 200c0-30 8-46 26-54l16 54zM130 200c0-30-8-46-26-54l-16 54z" fill="#F97316"/>'
+        '<path d="M34 172l32-6M126 172l-32-6" stroke="#FDE68A" stroke-width="7"/>', "",
+        '<path d="M55 82c0-6 0-12 2-18h46c2 6 2 12 2 18-2-6-4-10-6-12H61c-3 2-5 6-6 12z" fill="#231F2E"/>',
+        '<path d="M50 66c0-24 14-34 30-34s30 10 30 34z" fill="#FACC15"/><path d="M44 66h72a3 3 0 0 1 0 7H44a3 3 0 0 1 0-7z" fill="#EAB308"/>'
+        '<path d="M73 33h14v26H73z" fill="#FDE047"/>'
+        '<path d="M66 104q14 14 28 0 0 15-14 15t-14-15z" fill="#231F2E"/><path d="M73 105q7 5 14 0z" fill="#fff"/>'),
+    "Doctor": draw_person(
+        "#D9A27A", "#BBF7D0", COAT.format("#0EA5E9"),
+        '<path d="M48 90c-2-36 12-50 32-50s34 14 32 50c0 22 4 38 8 52H40c4-14 8-30 8-52z" fill="#3B2417"/>',
+        '<path d="M53 88c-2-32 10-42 27-42s29 10 27 42c-3-16-10-24-22-28-8 8-22 12-32 28z" fill="#3B2417"/>',
+        '<path d="M60 142c-4 20 0 32 12 34M100 142c4 14 4 20 2 28" fill="none" stroke="#1B1B3A" stroke-width="3.4" stroke-linecap="round"/>'
+        '<circle cx="76" cy="177" r="5" fill="#1B1B3A"/><circle cx="102" cy="175" r="6.5" fill="#C9CBDD" stroke="#1B1B3A" stroke-width="3"/>'),
+    "Teacher": draw_person(
+        "#E3B18C", "#DDD6FE", BODY.format("#F8FAFC") + '<path d="M36 200c0-34 8-48 24-58l18 58zM124 200c0-34-8-48-24-58l-18 58z" fill="#334155"/>'
+        '<path d="M80 150v44" stroke="#C9CBDD" stroke-width="2"/><circle cx="80" cy="160" r="1.8" fill="#64748B"/><circle cx="80" cy="172" r="1.8" fill="#64748B"/>',
+        "", SHORT_HAIR.replace("#231F2E", "#4B4B5E") + '<path d="M55 94c2 26 14 31 25 31s23-5 25-31c-4 8-8 6-14 5q-11-6-22 0c-6 1-10 3-14-5z" fill="#4B4B5E"/>'
+        '<path d="M71 104q9 7 18 0z" fill="#fff"/>', GLASSES,
+        '<rect x="8" y="14" width="144" height="92" rx="5" fill="#14532D" stroke="#A16207" stroke-width="5"/><path d="M20 34h22M20 46h14M122 34h18M126 46h14" '
+        'stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-linecap="round"/>'),
+    "Pilot": draw_person(
+        "#C68B62", "#A5F3FC", BODY.format("#1E1B4B") + '<path d="M66 138l14 22 14-22q-14 10-28 0z" fill="#fff"/><path d="M76 148h8l3 30-7 9-7-9z" fill="#111827"/>'
+        '<path d="M22 164l20-8M25 172l20-8M138 164l-20-8M135 172l-20-8" stroke="#FACC15" stroke-width="3.5"/>', "",
+        '<path d="M54 84c-1-8 0-14 2-20h48c2 6 3 12 2 20-3-6-4-8-6-10H60c-3 2-4 4-6 10z" fill="#231F2E"/>',
+        '<path d="M46 52c4-14 18-20 34-20s30 6 34 20l-8 12H54z" fill="#1E1B4B"/><path d="M53 60h54v9q-27 9-54 0z" fill="#111827"/>'
+        '<path d="M66 50h28M80 44v12" stroke="#FACC15" stroke-width="3.5" stroke-linecap="round"/>',
+        '<path d="M14 40q8-12 20-6 10-8 18 4H18zM112 24q8-10 18-4 10-6 16 4z" fill="#fff"/>'),
+}
+
+
+def people_html(css, only=None):
+    """Uploaded photos when the school has them, otherwise the drawn people."""
+    photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
+    items = ([(p["name"], f'<img src="{esc(p["src"])}" alt="{esc(p["name"])}">') for p in photos] or list(PEOPLE.items()))[:only or 6]
+    return f'<div class="{css}">' + "".join(
+        f"<figure>{picture}{f'<figcaption>{esc(name)}</figcaption>' if name else ''}</figure>" for name, picture in items) + "</div>"
+
+
+def banner(title, text, extra="", person=""):
+    """Page header of the student screens with people on the right."""
+    side = f'<div class="q-crew"><figure>{PEOPLE[person]}</figure></div>' if person else people_html("q-crew", 3)
+    st.html(f'<div class="q-banner"><div><h2>{title}</h2><p>{text}</p>{extra}</div>{side}</div>')
+
+
+def photo_data(upload):
+    """Crop a photo to the size of the login tiles. Returns {name, src} or None."""
+    from PIL import Image, ImageOps
+    try:
+        picture = Image.open(io.BytesIO(upload.getvalue()))
+        picture = ImageOps.fit(ImageOps.exif_transpose(picture).convert("RGB"), (400, 500), centering=(0.5, 0.3))
+    except Exception:
+        return None
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=78, optimize=True)
+    name = Path(upload.name).stem.replace("_", " ").replace("-", " ").strip()
+    return {"name": name.capitalize() if re.fullmatch(r"[^\W\d]+(?: [^\W\d]+){0,2}", name) and len(name) <= 20 else "",
+            "src": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()}
 
 
 def go(page, **extra):
@@ -1276,8 +1380,18 @@ def auth_page():
     titles = {"login": ("Welcome Back!", "Login to continue your learning journey<br>" + ur("اپنی تعلیم کا سفر جاری رکھیں")),
               "signup": ("Create your account", "Join Qwizly and start earning XP<br>" + ur("نیا اکاؤنٹ بنائیں اور پڑھائی شروع کریں")),
               "forgot": ("Reset password", "We will email you a 6 digit code")}
-    st.html(f'<div class="q-mid">{logo(72)}{school_line()}<div class="q-big">{titles[mode][0]}</div>'
-            f'<div class="q-meta">{titles[mode][1]}</div></div>')
+    with st.container(key="login_page"):
+        left, right = st.columns([6, 5], gap="large")
+        with left:
+            st.html(f'<div class="q-poster"><h1>What will you become?</h1><p>Every question you answer takes you one step closer.</p>'
+                    f'{people_html("q-people")}</div>')
+        with right:
+            st.html(f'<div class="q-mid">{logo(60)}{school_line()}<div class="q-big">{titles[mode][0]}</div>'
+                    f'<div class="q-meta">{titles[mode][1]}</div></div>')
+            auth_forms(ss, mode)
+
+
+def auth_forms(ss, mode):
     if ss.get("auth_error"):
         st.error(ss.pop("auth_error"))
 
@@ -1354,7 +1468,6 @@ def auth_page():
                     st.rerun()
             st.button("Send a new code", type="tertiary", on_click=lambda: ss.pop("otp_email", None))
         st.button("Back to login", type="tertiary", on_click=lambda: ss.update(auth="login"))
-    st.html(f'<div class="q-mid">{BOOKS}</div>')
 
 
 # ------------------------------------------------------------------ student screens
@@ -1418,8 +1531,7 @@ def home_page(user):
     brand_bar()
     streak = live_streak(user)
     fire = f'<span class="q-tag q-Medium">{streak} day streak</span>' if streak else ""
-    st.html(f'<div class="q-page"><div><h2>Hello, {esc(user["name"].split()[0])}!{fire}</h2>'
-            f'<p>Ready to test your knowledge today?</p></div>{ur("آج پڑھائی جاری رکھیں")}</div>')
+    banner(f'Hello, {esc(user["name"].split()[0])}!', "Ready to test your knowledge today?<br>" + ur("آج پڑھائی جاری رکھیں"), fire)
     a = open_attempt(user["id"])
     if a:
         st.warning(f"Your quiz **{md(a['quiz_title'])}** is still running.")
@@ -1454,7 +1566,7 @@ def home_page(user):
 
 
 def quizzes_page(user):
-    st.header("Quizzes")
+    banner("Quizzes", "Choose a paper and start.", person="Scientist")
     quizzes = live_quizzes(user["id"])
     groups = {"open": "Open", "done": "Completed", "upcoming": "Upcoming", "missed": "Missed"}
     group = st.radio("Show", list(groups), horizontal=True, key="quiz_group", format_func=lambda g:
@@ -1559,7 +1671,7 @@ def result_page(user):
     limit = f" of {quiz['max_attempts']}" if quiz and quiz["max_attempts"] else ""
     if st.session_state.pop("party", False) and score > BADGE_ABOVE:
         st.balloons()
-    st.html(f'<div class="q-mid">{TROPHY if score >= 60 else BOOKS}'
+    st.html(f'<div class="q-mid">{TROPHY if score >= 60 else ""}'
             f'<div class="q-big">{title}</div><div class="q-meta">{esc(r["quiz_title"])}</div>'
             f'<div class="q-meta">{facts_html([r["test_type"] + " test", f"Attempt {attempt}{limit}", when(r["submitted_at"])])}</div>'
             f'<div class="q-ring" style="background:conic-gradient(#22C55E {score}%,#E4E3F8 0)"><div>{shown}</div></div>'
@@ -1628,15 +1740,13 @@ def review_page(user):
     if not r:
         go("home")
         st.rerun()
-    st.header("Review Answers")
-    st.html(ur("غلط جوابات دیکھیں"))
+    banner("Review Answers", ur("غلط جوابات دیکھیں"), person="Teacher")
     st.html(review_html(json.loads(r["detail"])))
     st.button("Back to result", type="primary", width="stretch", on_click=go, args=("result",))
 
 
 def leaderboard_page(user):
-    st.header("Leaderboard")
-    st.caption("Top Performers")
+    banner("Leaderboard", "Top Performers", person="Pilot")
     period = st.radio("Period", ["Weekly", "Monthly", "All Time"], horizontal=True, label_visibility="collapsed")
     board = leaderboard(period)
     if not board:
@@ -2685,6 +2795,15 @@ def admin_school(user):
             st.html(f'<img src="{esc(school["school_logo"])}" alt="Current logo" style="height:64px">')
         upload = st.file_uploader("School logo (PNG, JPG or WebP, under 200 KB)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove the logo") if school.get("school_logo") else False
+        st.subheader("Login page photos")
+        st.write("The login page shows drawings of professions. To use real photos, choose up to 6 here. Name each file by its "
+                 "profession, like `Scientist.jpg`, and the name appears under the photo. Free photos: unsplash.com or pexels.com.")
+        has_photos = (school.get("photos") or "[]") != "[]"
+        if has_photos:
+            st.html(people_html("q-people q-small"))
+        uploads = st.file_uploader("Photos (these replace the ones shown now)", type=["png", "jpg", "jpeg", "webp"],
+                                   accept_multiple_files=True)
+        clear = st.checkbox("Remove the photos and show the drawings") if has_photos else False
         sent = st.form_submit_button("Save", type="primary", width="stretch")
     if not sent:
         return
@@ -2692,8 +2811,17 @@ def admin_school(user):
     if error:
         st.error(error.replace("Icon", "Logo"))
         return
+    photos = school.get("photos") or "[]"
+    if uploads:
+        made = [photo_data(p) for p in uploads[:6]]
+        if None in made:
+            st.error("One of the photos could not be read. Please use PNG, JPG or WebP photos.")
+            return
+        photos = json.dumps(made)
+    elif clear:
+        photos = "[]"
     with tx() as run:
-        for k, v in (("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image)):
+        for k, v in (("photos", photos), ("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image)):
             run("INSERT INTO settings(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v)
     school_info.clear()
     flash("School details saved.")
@@ -2744,12 +2872,12 @@ def main():
         st.stop()
     ss.setdefault("page", "home")
     staff = bool(user) and user["role"] in ("admin", "teacher") and not ss.get("student_view")
-    width = 1100 if staff else 720 if user else 460
+    width = 1100 if staff else 720 if user else 1060
     st.html(CSS.replace("__WIDTH__", str(width)))
     if not ss.get("splash_done"):
         ss.splash_done = True
         st.html(f'<div class="q-splash">{logo(120)}<b>Qwizly</b><span>Learn. Play. Win.</span>'
-                f'<div class="q-load"><i></i></div></div>')
+                f'<div class="q-load"><i></i></div>{people_html("q-parade")}</div>')
     if ss.get("cookie"):
         st.html(ss.pop("cookie"), unsafe_allow_javascript=True)
     if ss.get("flash"):
@@ -2768,5 +2896,3 @@ def main():
 
 
 main()
-
-
