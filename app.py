@@ -900,10 +900,35 @@ def clean_question(text, options, answer, explanation):
     return (text, options, LETTERS.index(letter), str(explanation).strip()), None
 
 
+def saved_classes():
+    """The school's own list. The built-in list is used until the admin changes it."""
+    row = one("SELECT v FROM settings WHERE k='classes'")
+    return json.loads(row["v"]) if row else list(CLASSES)
+
+
+def save_classes(names):
+    execute("INSERT INTO settings(k, v) VALUES('classes', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", json.dumps(names))
+
+
+def tidy_classes(names):
+    """Clean typed class names, and use the spelling that exists already ('class 9' -> 'Class 9')."""
+    known = {c.casefold(): c for c in class_names()}
+    names = [" ".join(str(n or "").split())[:60] for n in names]
+    return list(dict.fromkeys(known.get(n.casefold(), n) for n in names if n))
+
+
+def remember_classes(names):
+    """Put new class names in the list, so everybody can choose them."""
+    have = saved_classes()
+    new = [n for n in names if n and n.casefold() not in {c.casefold() for c in have}]
+    if new:
+        save_classes(have + new)
+
+
 def class_names(extra=()):
     used = [x["class_name"] for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' AND role='student' "
                                           "ORDER BY class_name")]
-    return list(dict.fromkeys(CLASSES + used + list(extra)))
+    return list(dict.fromkeys(saved_classes() + used + list(extra)))
 
 
 def copy_paper(user, quiz_id):
@@ -1284,6 +1309,7 @@ header[data-testid="stHeader"]{background:transparent}
 .st-key-nav_admin [data-testid="stColumn"]{width:auto;min-width:0;flex:0 0 auto}
 .stApp .st-key-nav_admin button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:4px 12px;color:#5B5D78}
 .stApp .st-key-nav_admin button p{color:inherit;font-size:.92rem;white-space:nowrap}
+.stApp .st-key-nav_admin button{padding:4px 9px}
 .stApp .st-key-nav_admin button[kind="primary"]{border-bottom-color:#4F46E5;color:#4F46E5}
 .stApp .st-key-nav_admin button:hover{color:#4F46E5}
 @media(max-width:640px){.st-key-row_nav{padding-bottom:44px}.stApp .st-key-row_nav button p{font-size:.7rem}
@@ -2496,11 +2522,12 @@ def admin_dashboard(user):
                 f'<div class="q-body">{esc(", ".join(q["title"] for q in todo[:5]))}{" and more" if len(todo) > 5 else ""}</div></div>')
     st.subheader("Quick actions")
     with st.container(key="tabs_quick"):
-        cols = st.columns(4 if boss else 2)
+        cols = st.columns(5 if boss else 2)
         cols[0].button(":material/add_circle: Create a paper", key="cta_quick", type="primary", width="stretch", on_click=to, args=("create",))
         cols[1].button(":material/quiz: Add questions", key="quick_q", width="stretch", on_click=to, args=("questions",))
         if boss:
             cols[2].button(":material/folder: Add a category", key="quick_c", width="stretch", on_click=to, args=("cats",))
+            cols[4].button(":material/school: Add a class", key="quick_k", width="stretch", on_click=to, args=("classes",))
             cols[3].button(":material/group: Manage users", key="quick_u", width="stretch", on_click=to, args=("users",))
     left, right = st.columns(2)
     with left, st.container(border=True, key="card_chart"):
@@ -2643,8 +2670,10 @@ def paper_settings(q, key, names):
     kind = a.selectbox("Test type", TEST_TYPES, index=TEST_TYPES.index(q["test_type"]), key=f"py_{key}")
     minutes = b.number_input("Time limit (minutes)", 1, 300, int(q["minutes"]), key=f"pm_{key}")
     chosen = json.loads(q["classes"] or "[]")
-    classes = st.multiselect("For which classes?", class_names(chosen), chosen, key=f"pk2_{key}", placeholder="All classes",
-                             help="Only students of these classes see the paper. Leave it empty for all classes.")
+    classes = st.multiselect("For which classes?", class_names(chosen), chosen, key=f"pk2_{key}", placeholder="All classes. Choose, or type a new class", accept_new_options=True,
+                             help="Only students of these classes see the paper. Leave it empty for all classes. "
+                                  "To add a new class, type its name and press Enter.")
+    classes = tidy_classes(classes) if set(classes) - set(chosen) else classes
     more = st.expander("More settings: marks, attempts, opening and closing time, order")
     a, b = more.columns(2)
     marks = a.number_input("Marks for a correct answer", 0.25, 100.0, float(q["marks"]), 0.25, key=f"pr_{key}")
@@ -2678,6 +2707,7 @@ def paper_settings(q, key, names):
 
 def save_paper(user, values, new_category, items, publish):
     """Create the category if needed, the paper and its questions together. Returns the paper id."""
+    remember_classes(json.loads(values["classes"] or "[]"))
     quiz_id = new_id()
     base = time.time_ns() // 1000
     with tx() as run:
@@ -2821,6 +2851,7 @@ def quiz_form(quiz):
     if error:
         st.error(error)
         return
+    remember_classes(json.loads(values["classes"] or "[]"))
     execute(f"UPDATE quizzes SET {', '.join(c + '=?' for c in PAPER_COLUMNS)} WHERE id=?",
             *(values[c] for c in PAPER_COLUMNS), quiz["id"])
     st.session_state.pop("edit_quiz", None)
@@ -3304,15 +3335,18 @@ def add_student_form():
         a, b = st.columns(2)
         name = a.text_input("Name", max_chars=80, key=f"sn_{ver}")
         roll = b.text_input("Roll No", max_chars=40, placeholder="For example: STU-101", key=f"sr_{ver}")
-        class_name = a.text_input("Class", max_chars=60, placeholder="For example: 10th-A", key=f"sc_{ver}")
+        class_name = a.selectbox("Class", class_names(), index=None, placeholder="Choose, or type a new class", accept_new_options=True,
+                                 key=f"sc_{ver}")
         email = b.text_input("Email (optional)", max_chars=200, key=f"se_{ver}")
         password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{ver}")
         sent = st.form_submit_button(":material/add: Add student", type="primary", width="stretch")
     if sent:
+        class_name = "".join(tidy_classes([class_name]))
         _, error = sign_up(name, email, password, class_name, roll)
         if error:
             st.error(error.replace(" Please log in.", ""))
         else:
+            remember_classes([class_name])
             st.session_state.student_no = ver + 1
             flash(f"{' '.join(name.split())} was added.")
             st.rerun()
@@ -3336,6 +3370,7 @@ def import_form():
             if st.button(f"Add {len(good)} students", type="primary", width="stretch", key="do_import"):
                 with st.spinner("Adding students..."):
                     ss.import_report = import_students(good)
+                    remember_classes(dict.fromkeys(x["class_name"] for x in good))
                 ss.list_no = ver + 1
                 st.rerun()
     if ss.get("import_report"):
@@ -3349,6 +3384,79 @@ def import_form():
             st.caption("Download it now. Passwords cannot be seen again later.")
 
 
+def rename_class(old, new):
+    """Changes the name everywhere: list, students, papers and notices."""
+    new = " ".join(new.split())
+    if not new or new == old:
+        flash("Write a new name first.")
+        return
+    if new.casefold() != old.casefold() and new.casefold() in {c.casefold() for c in class_names()}:
+        flash("This class exists already. To join two classes, use Move students.")
+        return
+    names = [new if c == old else c for c in saved_classes()]
+    save_classes(names if new in names else names + [new])
+    with tx() as run:
+        run("UPDATE users SET class_name=? WHERE class_name=?", new, old)
+        run("UPDATE notices SET class_name=? WHERE class_name=?", new, old)
+        for q in dicts(run("SELECT id, classes FROM quizzes WHERE classes<>''")):
+            classes = json.loads(q["classes"])
+            if old in classes:
+                run("UPDATE quizzes SET classes=? WHERE id=?", json.dumps([new if c == old else c for c in classes]), q["id"])
+    flash(f"{old} is now {new}.")
+
+
+def delete_class(name):
+    # looked up again here, because a student may have joined since the page was drawn
+    if one("SELECT id FROM users WHERE class_name=? LIMIT 1", name):
+        flash("This class has students, so it was not deleted.")
+    elif any(name in json.loads(q["classes"]) for q in rows("SELECT classes FROM quizzes WHERE classes<>''")):
+        flash("A paper is made for this class, so it was not deleted.")
+    else:
+        save_classes([c for c in saved_classes() if c != name])
+        flash("Class deleted.")
+
+
+def admin_classes(user):
+    page_head("Classes", "Add your classes and sections. Students choose from this list when they sign up.", "کلاسیں شامل کریں")
+    left, right = st.columns([2, 3])
+    with left:
+        st.subheader("Add a class")
+        with st.form("add_class", clear_on_submit=True):
+            typed = st.text_input("Class name", max_chars=200, placeholder="For example: 10th-A",
+                                  help="To add many classes at once, put a comma between them.")
+            sent = st.form_submit_button(":material/add: Add class", type="primary", width="stretch")
+        if sent:
+            have = {c.casefold() for c in class_names()}
+            names = list(dict.fromkeys(" ".join(n.split())[:60] for n in re.split("[,،]", typed) if n.strip()))
+            new = [n for n in names if n.casefold() not in have]
+            if new:
+                remember_classes(new)
+                flash("Added: " + ", ".join(new))
+                st.rerun()
+            st.error("This class is in the list already." if names else "Write a class name.")
+        with st.expander("Move students to another class"):
+            move_class_form()
+    with right:
+        names = class_names()
+        students = {x["class_name"]: x["n"] for x in rows("SELECT class_name, COUNT(*) AS n FROM users WHERE role='student' GROUP BY class_name")}
+        st.subheader(f"Your classes ({len(names)})")
+        for name in names:
+            key = sha(name)[:12]
+            with st.container(border=True, key=f"card_class_{key}"), st.container(key=f"row_class_{key}"):
+                a, b, c = st.columns(3)
+                a.html(f'<div class="q-name">{esc(name)}</div><div class="q-meta">{count(students.get(name, 0), "student")}</div>')
+                with b.popover(":material/edit: Edit", width="stretch"):
+                    new = st.text_input("New name", name, max_chars=60, key=f"cn_{key}")
+                    if st.button("Save name", key=f"cs_{key}", type="primary"):
+                        rename_class(name, new)
+                        st.rerun()
+                with c.popover(":material/delete: Delete", width="stretch"):
+                    if students.get(name):
+                        st.write("This class has students. Move them to another class first.")
+                    else:
+                        confirm("Delete class", f"class_{key}", delete_class, name)
+
+
 def move_class_form():
     """For a new school year, or to correct the name of a class."""
     st.write("Move all students of one class to another class, for example at the start of a new year. Results do not change.")
@@ -3360,15 +3468,16 @@ def move_class_form():
     with st.form("move_class"):
         a, b = st.columns(2)
         old = a.selectbox("From", list(have), format_func=lambda c: f"{c or 'No class'} ({count(have.get(c, 0), 'student')})")
-        new = b.text_input("To", max_chars=60, placeholder="For example: Class 10")
+        new = b.selectbox("To", class_names(), index=None, placeholder="Choose, or type a new class", accept_new_options=True)
         st.caption("Start with the highest class, so two classes do not get mixed.")
         sure = st.checkbox("Yes, I am sure")
         sent = st.form_submit_button("Move class", type="primary", width="stretch")
     if sent:
-        new = " ".join(new.split())
+        new = "".join(tidy_classes([new]))
         if not new or not sure:
-            st.error("Write the new class and tick the box.")
+            st.error("Choose the new class and tick the box.")
             return
+        remember_classes([new])
         moved = execute("UPDATE users SET class_name=? WHERE role='student' AND class_name=?", new, old)
         flash(f"{count(moved, 'student')} moved to {new}.")
         st.rerun()
@@ -3384,7 +3493,9 @@ def edit_user_form(u):
         a, b = st.columns(2)
         name = a.text_input("Name", u["name"], max_chars=80, key=f"un_{u['id']}")
         roll = b.text_input("Roll No", u["roll_no"], max_chars=40, key=f"ur_{u['id']}")
-        class_name = a.text_input("Class", u["class_name"], max_chars=60, key=f"uc_{u['id']}")
+        options = class_names([u["class_name"]] if u["class_name"] else [])
+        class_name = a.selectbox("Class", options, index=options.index(u["class_name"]) if u["class_name"] else None,
+                                 placeholder="Choose, or type a new class", accept_new_options=True, key=f"uc_{u['id']}")
         email = b.text_input("Email", real_email(u), max_chars=200, key=f"ue_{u['id']}")
         password = a.text_input("New password (leave empty to keep the old one)", type="password", max_chars=200,
                                 key=f"up_{u['id']}_{st.session_state.get('pw_no', 0)}")
@@ -3392,6 +3503,7 @@ def edit_user_form(u):
     if not sent:
         return
     name, roll, email = " ".join(name.split()), roll.strip(), email.strip().lower()
+    class_name = "".join(tidy_classes([class_name]))
     error = check_person(name, email, roll)
     if not error and password and len(password) < MIN_PASSWORD:
         error = f"Password must be at least {MIN_PASSWORD} characters."
@@ -3408,6 +3520,7 @@ def edit_user_form(u):
         if password:
             run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=?", hash_pw(password), u["id"])
             run("DELETE FROM tokens WHERE user_id=?", u["id"])
+    remember_classes([class_name])
     st.session_state.pw_no = st.session_state.get("pw_no", 0) + 1
     flash("User saved." + (" Password changed." if password else ""))
     st.rerun()
@@ -3416,7 +3529,7 @@ def edit_user_form(u):
 def admin_users(user):
     page_head("Users", "Add students, import a class list, make teachers and manage accounts.",
          "طلباء کے اکاؤنٹس بنائیں، ترمیم کریں یا حذف کریں")
-    view = st.radio("Users", [":material/group: All users", ":material/add: Add student", ":material/upload: Import class list", ":material/move_up: Move a class", ":material/restart_alt: Weekly reset"], horizontal=True,
+    view = st.radio("Users", [":material/group: All users", ":material/add: Add student", ":material/upload: Import class list", ":material/restart_alt: Weekly reset"], horizontal=True,
                     label_visibility="collapsed", key="users_view")
     if view.startswith(":material/add:"):
         add_student_form()
@@ -3426,9 +3539,6 @@ def admin_users(user):
             import_form()
         return
     st.session_state.pop("import_report", None)  # holds passwords, so it goes when the page is left
-    if view.startswith(":material/move_up:"):
-        move_class_form()
-        return
     if view.startswith(":material/restart_alt:"):
         st.write("The weekly board restarts by itself every Monday. Use this to restart it now.")
         confirm("Reset weekly leaderboard", "weekly", reset_weekly)
@@ -3615,12 +3725,13 @@ def admin_school(user):
 
 def admin_panel(user):
     boss = user["role"] == "admin"
-    pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create Paper", admin_create),
+    pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create", admin_create),
              "papers": (":material/description: Papers", admin_papers), "questions": (":material/quiz: Questions", admin_questions),
              "results": (":material/bar_chart: Results", admin_results), "analytics": (":material/insights: Analytics", admin_analytics)}
     pages["notices"] = (":material/campaign: Notices", admin_notices)
     if boss:
         pages["cats"] = (":material/folder: Categories", admin_categories)
+        pages["classes"] = (":material/school: Classes", admin_classes)
         pages["users"] = (":material/group: Users", admin_users)
         pages["school"] = (":material/settings: School", admin_school)
     page = st.session_state.get("apage", "dash")
