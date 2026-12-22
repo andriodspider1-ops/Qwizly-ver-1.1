@@ -1076,6 +1076,13 @@ def xlsx_bytes(sheets):
 
 
 # ------------------------------------------------------------------ look and feel
+def drawing(svg, alt=""):
+    """st.html removes <svg> tags, so every drawing is shown as an image."""
+    size = "".join(f' {k}="{v}"' for k, v in re.findall(r'\b(width|height)="(\d+)"', svg.split(">")[0]))
+    data = base64.b64encode(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).encode()).decode()
+    return f'<img src="data:image/svg+xml;base64,{data}" alt="{alt}"{size}>'
+
+
 LOGO = """<svg viewBox="0 0 100 100" width="{s}" height="{s}" role="img" aria-label="Qwizly logo">
 <defs><linearGradient id="g{s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/>
 <stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
@@ -1087,13 +1094,13 @@ LOGO = """<svg viewBox="0 0 100 100" width="{s}" height="{s}" role="img" aria-la
 
 
 def logo(size):
-    return LOGO.format(s=size)
+    return drawing(LOGO.format(s=size), "Qwizly logo")
 
 
-TROPHY = """<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M20 10h24v16a12 12 0 0 1-24 0z" fill="#F97316"/>
+TROPHY = drawing("""<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M20 10h24v16a12 12 0 0 1-24 0z" fill="#F97316"/>
 <path d="M20 14h-9c0 10 4 15 10 16M44 14h9c0 10-4 15-10 16" fill="none" stroke="#F97316" stroke-width="4" stroke-linecap="round"/>
-<path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>"""
-CROWN = """<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>"""
+<path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>""")
+CROWN = drawing("""<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>""", "First place")
 
 # Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
 # Answer options and question numbers look like the bubbles of a printed answer sheet.
@@ -1154,16 +1161,20 @@ header[data-testid="stHeader"]{background:transparent}
 .q-poster{background:#312E81;border-radius:12px;padding:32px 28px 28px;color:#fff}
 .stApp .q-poster h1{color:#fff;font-size:2rem;font-weight:600;line-height:1.2;margin:0;padding:0}.stApp .q-poster p{color:#D5D7F7;margin:8px 0 22px}
 .q-people{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.q-people figure,.q-crew figure{margin:0;overflow:hidden}
-.q-people svg,.q-people img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
+.q-people img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
 .q-people figcaption{text-align:center;font-weight:700;font-size:.9rem;padding-top:6px}
-.q-small{grid-template-columns:repeat(6,1fr)}
+.q-people img{background:#E4E7FF}.q-two-up{grid-template-columns:repeat(2,1fr)}
+.q-small{grid-template-columns:repeat(6,1fr)}.q-small.q-one{grid-template-columns:minmax(0,360px)}
+.q-people.q-one:not(.q-small){grid-template-columns:1fr}
+.q-people.q-one img{aspect-ratio:auto;height:auto;max-height:520px;object-position:50% 0;background:none}
 .q-banner{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:#E4E7FF;border-radius:12px;overflow:hidden;min-height:112px}
 .q-banner>div:first-child{padding:18px 0 18px 20px;align-self:center;min-width:0}.q-banner h2{margin:0}.q-banner p{margin:4px 0 0;color:#44465E}
 .q-banner .q-tag{margin:8px 0 0}.q-crew{display:flex;align-self:stretch;flex:none}.q-crew figcaption{display:none}
-.q-crew figure{width:86px}.q-crew svg,.q-crew img{display:block;width:100%;height:100%;min-height:112px;max-height:150px;object-fit:cover}
+.q-crew figure{width:86px}.q-crew.q-one figure{width:210px}.q-crew.q-one img{object-position:50% 0}.q-crew img{display:block;width:100%;height:100%;min-height:112px;max-height:150px;object-fit:cover}
 @media(max-width:640px){.q-poster{padding:18px 16px 16px}.stApp .q-poster h1{font-size:1.3rem}.stApp .q-poster p{margin:4px 0 12px;font-size:.9rem}
- .q-poster .q-people{grid-template-columns:repeat(6,1fr);gap:5px}.q-poster .q-people figcaption{display:none}.q-poster .q-people svg,.q-poster .q-people img{border-radius:5px}
- .q-crew figure{width:64px}.q-crew figure:nth-child(3){display:none}}
+ .q-poster .q-people{grid-template-columns:repeat(6,1fr);gap:5px}.q-poster .q-people figcaption{display:none}.q-poster .q-people img{border-radius:5px}
+ .q-poster .q-people.q-one{grid-template-columns:1fr}.q-poster .q-people.q-one img{max-height:190px}
+ .q-crew figure{width:64px}.q-crew.q-one figure{width:130px}.q-crew figure:nth-child(3){display:none}}
 .q-top{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:600;color:#1B1B3A;min-width:0}
 .q-top>div span{font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:700;color:#4F46E5;margin-left:8px}
 .q-school{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#5B5D78;font-size:.95rem;overflow-wrap:anywhere}
@@ -1210,7 +1221,8 @@ header[data-testid="stHeader"]{background:transparent}
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
 .q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
-.q-parade svg,.q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
+.q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
+.q-parade.q-one figure{width:min(92%,760px)}.q-parade.q-one img{aspect-ratio:auto;height:34vh;object-position:50% 0;border-radius:12px 12px 0 0}
 .q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
@@ -1336,10 +1348,15 @@ PEOPLE = {
 }
 
 
+PEOPLE = {name: drawing(svg, name) for name, svg in PEOPLE.items()}
+
+
 def people_html(css, only=None):
     """Uploaded photos when the school has them, otherwise the drawn kids."""
     photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
     items = ([(p["name"], f'<img src="{esc(p["src"])}" alt="{esc(p["name"])}">') for p in photos] or list(PEOPLE.items()))[:only or 6]
+    # one photo is shown whole and wide; more photos become a neat grid
+    css += " q-one" if len(photos) == 1 else " q-two-up" if len(photos) in (2, 4) else ""
     return f'<div class="{css}">' + "".join(
         f"<figure>{picture}{f'<figcaption>{esc(name)}</figcaption>' if name else ''}</figure>" for name, picture in items) + "</div>"
 
@@ -1350,19 +1367,27 @@ def banner(title, text, extra="", person=""):
     st.html(f'<div class="q-banner"><div><h2>{title}</h2><p>{text}</p>{extra}</div>{side}</div>')
 
 
-def photo_data(upload):
-    """Crop a photo to the size of the login tiles. Returns {name, src} or None."""
+def photo_data(upload, alone):
+    """Prepare a login photo: whole when it is the only one, otherwise cropped to a tile. Returns {name, src} or None."""
     from PIL import Image, ImageOps
     try:
-        picture = Image.open(io.BytesIO(upload.getvalue()))
-        picture = ImageOps.fit(ImageOps.exif_transpose(picture).convert("RGB"), (400, 500), centering=(0.5, 0.3))
+        picture = ImageOps.exif_transpose(Image.open(io.BytesIO(upload.getvalue()))).convert("RGBA")
+        clear = picture.getchannel("A").getextrema()[0] < 250
+        if clear and picture.getchannel("A").getbbox():
+            picture = picture.crop(picture.getchannel("A").getbbox())  # drop the empty border of a cut-out
+        if alone:
+            picture.thumbnail((1200, 1200))
+        else:
+            picture = ImageOps.fit(picture, (400, 500), centering=(0.5, 0.3))
+        out = io.BytesIO()
+        # WebP keeps a transparent background, which JPEG would turn black
+        picture.convert("RGBA" if clear else "RGB").save(out, "WEBP", quality=80)
     except Exception:
         return None
-    out = io.BytesIO()
-    picture.save(out, "JPEG", quality=78, optimize=True)
     name = Path(upload.name).stem.replace("_", " ").replace("-", " ").strip()
-    return {"name": name.capitalize() if re.fullmatch(r"[^\W\d]+(?: [^\W\d]+){0,2}", name) and len(name) <= 20 else "",
-            "src": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()}
+    good_name = not alone and re.fullmatch(r"[^\W\d]+(?: [^\W\d]+){0,2}", name) and len(name) <= 20
+    return {"name": name.capitalize() if good_name else "",
+            "src": "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode()}
 
 
 def go(page, **extra):
@@ -2807,7 +2832,8 @@ def admin_school(user):
         upload = st.file_uploader("School logo (PNG, JPG or WebP, under 200 KB)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove the logo") if school.get("school_logo") else False
         st.subheader("Login page photos")
-        st.write("The login page shows drawings of professions. To use real photos, choose up to 6 here. Name each file by its "
+        st.write("The login page shows drawings of professions. To use real photos, choose one wide group photo, or 2 to 6 "
+                 "portraits together. A single photo is shown whole. Name each portrait by its "
                  "profession, like `Scientist.jpg`, and the name appears under the photo. Free photos: unsplash.com or pexels.com.")
         has_photos = (school.get("photos") or "[]") != "[]"
         if has_photos:
@@ -2824,7 +2850,7 @@ def admin_school(user):
         return
     photos = school.get("photos") or "[]"
     if uploads:
-        made = [photo_data(p) for p in uploads[:6]]
+        made = [photo_data(p, len(uploads) == 1) for p in uploads[:6]]
         if None in made:
             st.error("One of the photos could not be read. Please use PNG, JPG or WebP photos.")
             return
