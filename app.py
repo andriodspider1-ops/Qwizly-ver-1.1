@@ -361,8 +361,11 @@ def sha(text):
 
 
 @st.cache_resource(show_spinner=False)
-def init_db(url, admin_email, admin_password):
-    """Create tables, starter quizzes (once) and the admin from secrets."""
+def init_db(url, admin_email, admin_password, tables):
+    """Create tables, starter quizzes (once) and the admin from secrets.
+
+    The result is cached. `tables` changes with every new table or column, so an updated
+    app.py upgrades the database at once, also when the app was not rebooted."""
     with tx() as run:
         if not url:
             run("PRAGMA journal_mode=WAL")
@@ -3015,7 +3018,8 @@ def main():
     ss = st.session_state
     use_light_theme()
     try:
-        init_db(secret("DATABASE_URL"), str(secret("ADMIN_EMAIL")), str(secret("ADMIN_PASSWORD")))
+        init_db(secret("DATABASE_URL"), str(secret("ADMIN_EMAIL")), str(secret("ADMIN_PASSWORD")),
+                sha(repr((SCHEMA, NEW_COLUMNS))))
         user = current_user()
     except Exception as error:
         print("Qwizly database error:", type(error).__name__, error)
