@@ -153,6 +153,8 @@ SCHEMA = [
        tries INTEGER NOT NULL DEFAULT 0, sent_at BIGINT NOT NULL)""",
     "CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+    # kept apart from users, so photos are only loaded where they are shown
+    "CREATE TABLE IF NOT EXISTS profiles(user_id TEXT PRIMARY KEY, photo TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS ix_questions_quiz ON questions(quiz_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_user ON results(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_time ON results(submitted_at)",
@@ -1208,6 +1210,9 @@ header[data-testid="stHeader"]{background:transparent}
 .q-pod>div{flex:1;max-width:180px;text-align:center;font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
 .q-crown{height:24px}.q-step{border-radius:6px 6px 0 0;display:grid;place-items:center;font-size:1.4rem;font-weight:600;margin-top:8px}
 .q-av{width:40px;height:40px;border-radius:50%;background:#E0E7FF;color:#3730A3;display:inline-grid;place-items:center;font-weight:700;flex:none}
+.q-av{overflow:hidden}.q-av img{width:100%;height:100%;object-fit:cover}.q-av-pod{width:58px;height:58px;font-size:1.1rem}
+.q-av-big{width:104px;height:104px;font-size:2rem}
+.q-status{font-size:.88rem;font-weight:400;color:#3730A3;overflow-wrap:anywhere;unicode-bidi:plaintext}.q-me .q-status{color:#fff}
 .q-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #DCDDEA;margin-top:-1px;padding:10px 14px}
 .q-row:first-child{border-radius:12px 12px 0 0}.q-row:last-child{border-radius:0 0 12px 12px}.q-row:only-child{border-radius:12px}
 .q-row>div:nth-child(3){flex:1;min-width:0;overflow-wrap:anywhere}
@@ -1261,7 +1266,7 @@ def facts_html(items):
 
 @st.cache_data(ttl=300, show_spinner=False)
 def school_info(url):
-    return {x["k"]: x["v"] for x in rows("SELECT k, v FROM settings WHERE k IN ('school_name','school_line','school_logo','photos')")}
+    return {x["k"]: x["v"] for x in rows("SELECT k, v FROM settings WHERE k IN ('school_name','school_line','school_logo','photos','student_profiles')")}
 
 
 def school_line():
@@ -1407,6 +1412,68 @@ def stats_row(items):
 
 def initials(name):
     return esc("".join(w[0] for w in name.split()[:2]).upper() or "?")
+
+
+STATUS_MAX = 80
+
+
+def profiles_on():
+    return school_info(secret("DATABASE_URL")).get("student_profiles", "1") == "1"
+
+
+def get_profiles(ids):
+    """{user id: {photo, status}} for the people on one screen."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return {}
+    return {x["user_id"]: x for x in rows(f"SELECT * FROM profiles WHERE user_id IN ({','.join('?' * len(ids))})", *ids)}
+
+
+def save_profile(uid, photo=None, status=None):
+    """Save only what is given. An empty text removes it."""
+    with tx() as run:
+        run("INSERT INTO profiles(user_id) VALUES(?) ON CONFLICT DO NOTHING", uid)
+        if photo is not None:
+            run("UPDATE profiles SET photo=? WHERE user_id=?", photo, uid)
+        if status is not None:
+            run("UPDATE profiles SET status=? WHERE user_id=?", status, uid)
+
+
+def avatar(name, profile=None, css="q-av"):
+    """Round photo, or the first letters of the name."""
+    photo = (profile or {}).get("photo")
+    return f'<span class="{css}">' + (f'<img src="{esc(photo)}" alt="">' if photo else initials(name)) + "</span>"
+
+
+def status_html(profile):
+    status = (profile or {}).get("status")
+    return f'<div class="q-status">{esc(status)}</div>' if status else ""
+
+
+def check_status(text):
+    """Returns (clean status, error). Phone numbers and links are kept out for the students' privacy."""
+    text = " ".join(text.split())
+    if re.search(r"https?:|www\.|@\w|\w@|\b[\w-]+\.(?:com|net|org|pk|me|io|app|co)\b", text, re.I) or re.search(r"(?:\d[\s().+-]*){7,}", text):
+        return "", "Please do not put a phone number, email, username or link in your status."
+    return text[:STATUS_MAX], None
+
+
+def avatar_data(upload):
+    """Square 192 px profile photo. Returns (data uri, error)."""
+    from PIL import Image, ImageOps
+    data = upload.getvalue()
+    if len(data) > 10_000_000:
+        return "", "The photo must be smaller than 10 MB."
+    try:
+        picture = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGBA")
+        picture = ImageOps.fit(picture, (192, 192), centering=(0.5, 0.3))
+        paper = Image.new("RGBA", picture.size, "#E0E7FF")
+        paper.alpha_composite(picture)
+        out = io.BytesIO()
+        paper.convert("RGB").save(out, "WEBP", quality=80)  # a new file, so place and camera details are not kept
+    except Exception:
+        return "", "This photo could not be read. Please use a PNG, JPG or WebP photo."
+    return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode(), None
 
 
 # ------------------------------------------------------------------ login screens
@@ -1788,29 +1855,58 @@ def leaderboard_page(user):
     if not board:
         st.info("No XP earned in this period yet. Play a quiz and take the first place!")
         return
+    listed = board[3:10] + [b for b in board[10:] if b["id"] == user["id"]]
+    faces = get_profiles([b["id"] for b in board[:3] + listed]) if profiles_on() else {}
     pods = ""
     for spot, height, color, medal in ((1, 84, "#A5B4FC", ""), (0, 116, "#4F46E5", CROWN), (2, 60, "#C7D2FE", "")):
         if spot < len(board):
             b = board[spot]
-            pods += (f'<div><div class="q-crown">{medal}</div><span class="q-av">{initials(b["name"])}</span>'
+            pods += (f'<div><div class="q-crown">{medal}</div>{avatar(b["name"], faces.get(b["id"]), "q-av q-av-pod")}'
                      f'<div>{esc(b["name"])}{" (You)" if b["id"] == user["id"] else ""}</div>'
-                     f'<div class="q-meta">{b["xp"]:,} XP</div>'
+                     f'<div class="q-meta">{b["xp"]:,} XP</div>{status_html(faces.get(b["id"]))}'
                      f'<div class="q-step" style="height:{height}px;background:{color};color:{"#fff" if spot == 0 else "#312E81"}">{b["rank"]}</div></div>')
     st.html(f'<div class="q-pod">{pods}</div>')
-    listed = board[3:10] + [b for b in board[10:] if b["id"] == user["id"]]
     st.html("".join(
         f'<div class="q-row {"q-me" if b["id"] == user["id"] else ""}"><b>{b["rank"]}</b>'
-        f'<span class="q-av">{initials(b["name"])}</span><div>{esc(b["name"])}'
-        f'{" - You" if b["id"] == user["id"] else ""}<div class="q-meta">{esc(b["class_name"])}</div></div>'
+        f'{avatar(b["name"], faces.get(b["id"]))}<div>{esc(b["name"])}'
+        f'{" - You" if b["id"] == user["id"] else ""}<div class="q-meta">{esc(b["class_name"])}</div>{status_html(faces.get(b["id"]))}</div>'
         f'<div style="text-align:right"><b>{b["xp"]:,} XP</b><div class="q-meta">{b["score"]}%</div></div></div>'
         for b in listed) or "<div></div>")
 
 
+def photo_and_status(user, mine):
+    ver = st.session_state.get("face_no", 0)
+    with st.expander(":material/add_a_photo: Photo and status", expanded=not mine.get("photo") and not mine.get("status")):
+        with st.form("face"):
+            upload = st.file_uploader("Profile photo", type=["png", "jpg", "jpeg", "webp"], key=f"face_{ver}")
+            drop = st.checkbox("Remove my photo", key=f"facedrop_{ver}") if mine.get("photo") else False
+            status = st.text_input("Status", mine.get("status", ""), max_chars=STATUS_MAX, key=f"status_{ver}",
+                                   placeholder="For example: Preparing for the pharmacology test")
+            st.caption("Other students and teachers can see your photo and status. Leave the status empty to remove it.")
+            sent = st.form_submit_button("Save photo and status", type="primary", width="stretch")
+        if sent:
+            status, error = check_status(status)
+            photo = "" if drop else None
+            if not error and upload:
+                photo, error = avatar_data(upload)
+            if error:
+                st.error(error)
+            else:
+                save_profile(user["id"], photo, status)
+                st.session_state.face_no = ver + 1
+                flash("Photo and status saved.")
+                st.rerun()
+
+
 def profile_page(user):
-    st.html(f'<div class="q-mid"><span class="q-av" style="width:76px;height:76px;font-size:1.6rem">'
-            f'{initials(user["name"])}</span><div class="q-big">{esc(user["name"])}</div>'
+    allowed = profiles_on()
+    mine = get_profiles([user["id"]]).get(user["id"], {}) if allowed else {}
+    st.html(f'<div class="q-mid">{avatar(user["name"], mine, "q-av q-av-big")}'
+            f'<div class="q-big">{esc(user["name"])}</div>'
             f'<div class="q-meta">{facts_html(filter(None, [user["roll_no"], real_email(user), user["class_name"]]))}'
-            f'</div></div>')
+            f'</div>{status_html(mine)}</div>')
+    if allowed:
+        photo_and_status(user, mine)
     s = user_stats(user["id"])
     stats_row([("Total XP", f"{s['xp']:,}"), ("Quizzes", s["taken"]), ("Accuracy", f"{s['accuracy']}%"),
                ("Day streak", live_streak(user))])
@@ -1955,9 +2051,10 @@ def admin_dashboard(user):
                         f'{float(t["score"]):.0f}%"></i></div><div class="q-meta">{t["attempts"]} attempt{"" if t["attempts"] == 1 else "s"}</div></div>'
                         for t in top[:6]) or '<div class="q-meta">Average scores show here after the first attempt.</div>')
     st.subheader("Latest attempts")
-    last = rows("SELECT u.name, u.class_name, r.quiz_title, r.score, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
+    last = rows("SELECT u.id, u.name, u.class_name, r.quiz_title, r.score, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
                 "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
-    st.html("".join(f'<div class="q-row"><span></span><span class="q-av">{initials(r["name"])}</span><div>{esc(r["name"])}'
+    faces = get_profiles([r["id"] for r in last]) if profiles_on() else {}
+    st.html("".join(f'<div class="q-row"><span></span>{avatar(r["name"], faces.get(r["id"]))}<div>{esc(r["name"])}'
                     f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div>'
                     f'<span>{r["score"]:g}%{grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-meta">No attempts yet.</div>')
 
@@ -2595,7 +2692,7 @@ def reset_weekly():
 
 def delete_user(uid, admin_id):
     with tx() as run:
-        for table in ("results", "attempts", "tokens"):
+        for table in ("results", "attempts", "tokens", "profiles"):
             run(f"DELETE FROM {table} WHERE user_id=?", uid)
         run("UPDATE quizzes SET created_by=? WHERE created_by=?", admin_id, uid)
         run("DELETE FROM users WHERE id=?", uid)
@@ -2721,6 +2818,11 @@ def import_form():
             st.caption("Download it now. Passwords cannot be seen again later.")
 
 
+def clear_face(uid, part):
+    save_profile(uid, **{part: ""})
+    flash("Photo removed." if part == "photo" else "Status removed.")
+
+
 def edit_user_form(u):
     with st.form(f"user_{u['id']}"):
         a, b = st.columns(2)
@@ -2805,6 +2907,17 @@ def admin_users(user):
         st.dataframe(pd.DataFrame([{"Paper": h["quiz_title"], "Marks": f"{num(h['marks'])} / {num(h['total_marks'])}",
                                     "Percent": h["score"], "Grade": grade(h["score"]), "XP": h["xp"],
                                     "Date": when(h["submitted_at"])} for h in history]), hide_index=True)
+    face = get_profiles([picked]).get(picked, {})
+    if face.get("photo") or face.get("status"):
+        with st.container(border=True, key="card_face"):
+            st.html(f'<div class="q-head">{avatar(u["name"], face, "q-av q-av-pod")}<div><div class="q-name">Photo and status</div>'
+                    f'{status_html(face)}</div></div>')
+            with st.container(key="tabs_face"):
+                a, b = st.columns(2)
+                a.button(":material/hide_image: Remove photo", key="face_photo", width="stretch", disabled=not face.get("photo"),
+                         on_click=clear_face, args=(picked, "photo"))
+                b.button(":material/speaker_notes_off: Remove status", key="face_status", width="stretch",
+                         disabled=not face.get("status"), on_click=clear_face, args=(picked, "status"))
     edit_user_form(u)
     if picked == user["id"]:
         st.info("This is your own account, so block, role and delete are off.")
@@ -2831,6 +2944,7 @@ def admin_school(user):
             st.html(f'<img src="{esc(school["school_logo"])}" alt="Current logo" style="height:64px">')
         upload = st.file_uploader("School logo (PNG, JPG or WebP, under 200 KB)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove the logo") if school.get("school_logo") else False
+        faces = st.checkbox("Let students add a profile photo and status", school.get("student_profiles", "1") == "1")
         st.subheader("Login page photos")
         st.write("The login page shows drawings of professions. To use real photos, choose one wide group photo, or 2 to 6 "
                  "portraits together. A single photo is shown whole. Name each portrait by its "
@@ -2858,7 +2972,7 @@ def admin_school(user):
     elif clear:
         photos = "[]"
     with tx() as run:
-        for k, v in (("photos", photos), ("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image)):
+        for k, v in (("student_profiles", str(int(faces))), ("photos", photos), ("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image)):
             run("INSERT INTO settings(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v)
     school_info.clear()
     flash("School details saved.")
