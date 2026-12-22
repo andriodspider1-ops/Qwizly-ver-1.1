@@ -113,6 +113,10 @@ def grade(score):
     return next(letter for floor, letter in GRADES if score >= floor)
 
 
+def count(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def esc(text):
     return html.escape(str(text))
 
@@ -687,10 +691,10 @@ def finish_attempt(uid):
         xp, notes = 0, []
         if first or RETAKE_EARNS_XP:
             xp = correct * XP_CORRECT
-            notes.append(f"{correct} correct +{xp}")
+            notes.append(f"{correct} correct +{xp} XP")
             if correct == total:
                 xp += XP_PERFECT
-                notes.append(f"Perfect score +{XP_PERFECT}")
+                notes.append(f"perfect score +{XP_PERFECT} XP")
         else:
             notes.append("Retake: quiz XP counts on the first try only")
         d = today()
@@ -699,12 +703,12 @@ def finish_attempt(uid):
             streak = user["streak"] + 1 if going else 1
             if going:
                 xp += XP_STREAK
-                notes.append(f"{streak} day streak +{XP_STREAK}")
+                notes.append(f"{streak} day streak +{XP_STREAK} XP")
             run("UPDATE users SET streak=?, last_day=? WHERE id=?", streak, str(d), uid)
         detail = [{**q, "a": ans} for q, ans in zip(a["questions"], a["answers"])]
         run("INSERT INTO results(id, user_id, quiz_id, quiz_title, category_id, score, correct, wrong, skipped, seconds,"
             " xp, xp_note, detail, submitted_at, marks, total_marks, test_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
-            a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, "  •  ".join(notes),
+            a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, ", ".join(notes),
             json.dumps(detail), now(), round(marks, 2), total_marks, a["test_type"])
     return a["id"]
 
@@ -1086,92 +1090,120 @@ def logo(size):
     return LOGO.format(s=size)
 
 
+TROPHY = """<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M20 10h24v16a12 12 0 0 1-24 0z" fill="#F97316"/>
+<path d="M20 14h-9c0 10 4 15 10 16M44 14h9c0 10-4 15-10 16" fill="none" stroke="#F97316" stroke-width="4" stroke-linecap="round"/>
+<path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>"""
+BOOKS = """<svg viewBox="0 0 120 56" width="132" height="62" aria-hidden="true"><rect x="14" y="40" width="70" height="12" rx="3" fill="#4F46E5"/>
+<rect x="20" y="27" width="60" height="12" rx="3" fill="#A5B4FC"/><rect x="26" y="14" width="50" height="12" rx="3" fill="#7C3AED"/>
+<path d="M92 52 L104 12" stroke="#F97316" stroke-width="7"/><path d="M89 51 l6 2 -5 3z" fill="#1B1B3A"/></svg>"""
+CROWN = """<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>"""
+
+# Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
+# Answer options and question numbers look like the bubbles of a printed answer sheet.
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Poppins:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
 :root{color-scheme:light}
-.stApp{background:#F8F9FF;color:#1E1B4B}
-.stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea,.stApp h1,.stApp h2,.stApp h3,.stApp h4
- {font-family:'Poppins','Nunito',sans-serif}
-.stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#1E1B4B}
+.stApp{background:#F6F7FB;color:#1B1B3A}
+.stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea{font-family:'Nunito','Segoe UI',sans-serif}
+.stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step
+ {font-family:'Poppins','Nunito',sans-serif;letter-spacing:-.01em}
+.stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#1B1B3A}
+.stApp h2{font-size:1.6rem;font-weight:600;padding:0}.stApp h3{font-size:1.1rem;font-weight:600;padding:.5rem 0 0}
 header[data-testid="stHeader"]{background:transparent}
 [data-testid="stMainBlockContainer"]{max-width:__WIDTH__px;padding:2.6rem 1rem 8rem;margin:0 auto}
-.stApp button[kind="primary"],.stApp button[kind="primaryFormSubmit"]{background:#4F46E5;border-color:#4F46E5}
+.stApp button{border-radius:8px;min-height:44px}.stApp button p{font-weight:700}
+.stApp button[kind="primary"],.stApp button[kind="primaryFormSubmit"]{background:#4F46E5;border-color:#4F46E5;color:#fff}
 .stApp button[kind="primary"] p,.stApp button[kind="primaryFormSubmit"] p{color:#fff}
-.stApp button[kind="secondary"],.stApp button[kind="secondaryFormSubmit"]{background:#fff;border-color:#D9D8F3}
-.stApp button{border-radius:14px;min-height:46px;font-weight:600}
+.stApp button[kind="secondary"],.stApp button[kind="secondaryFormSubmit"]{background:#fff;border-color:#C9CBDD;color:#1B1B3A}
+.stApp button[kind="secondary"]:hover{border-color:#4F46E5;background:#F5F5FF}
 .stApp button:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
 .stApp button:disabled{opacity:.45}
-[class*="st-key-cta_"] button{background:#F97316!important;border-color:#F97316!important}
-[class*="st-key-cta_"] button p{color:#1E1B4B!important;font-weight:700}
-[class*="st-key-opt_"] button{justify-content:flex-start;text-align:left;padding:12px 16px}
-[class*="st-key-opt_"] button p{text-align:left;font-size:1rem}
-[class*="st-key-card_"]{background:#fff;border-radius:18px}
-[class*="st-key-row_"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;gap:.6rem}
+.stApp [class*="st-key-cta_"] button{background:#F97316;border-color:#F97316;color:#1B1B3A}
+.stApp [class*="st-key-cta_"] button p{color:#1B1B3A}
+.stApp [class*="st-key-cta_"] button:hover{background:#EA6A0C;border-color:#EA6A0C}
+[class*="st-key-opt_"] button{justify-content:flex-start;text-align:left;padding:10px 14px;min-height:54px}
+[class*="st-key-opt_"] button>div{justify-content:flex-start;width:100%}
+[class*="st-key-opt_"] button p{text-align:left;font-size:1.02rem;font-weight:600}
+[class*="st-key-opt_"] button p strong{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;
+ border:2px solid #4F46E5;color:#4F46E5;font-size:.86rem;margin-right:12px;vertical-align:middle}
+[class*="st-key-opt_"] button[kind="primary"] p strong{background:#fff;border-color:#fff}
+[class*="st-key-card_"],.stApp [data-testid="stForm"]{background:#fff;border-radius:12px;border-color:#DCDDEA}
+[class*="st-key-row_"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;gap:.6rem;align-items:center}
 [class*="st-key-row_"] [data-testid="stColumn"]{min-width:0;flex:1 1 0;width:auto}
-.st-key-row_nav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #E4E3F8;
- padding:8px max(10px,calc(50vw - 340px)) 10px;width:100%}
-.st-key-row_nav button{padding:4px 2px;border-color:transparent}
-.st-key-row_nav button p{font-size:.78rem}
-@media(max-width:640px){.st-key-row_nav{padding-bottom:44px}.st-key-row_nav button p{font-size:.66rem}[data-testid="stMainBlockContainer"]{padding-bottom:10rem}}
-.q-hero{background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#fff;border-radius:22px;padding:20px 22px}
-.q-hero b{font-size:1.4rem;display:block}
-.q-top{display:flex;align-items:center;gap:12px;font-size:1.3rem;font-weight:800;color:#4F46E5}
-.q-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:10px}
-.q-stat{background:#fff;border:1px solid #E4E3F8;border-radius:16px;padding:12px 8px;text-align:center}
-.q-stat b{display:block;font-size:1.3rem;color:#4F46E5;overflow-wrap:anywhere}.q-stat span{font-size:.78rem;color:#55527A}
-.q-tile{text-align:center;font-size:1.9rem;line-height:1.4}.q-tile img{width:44px;height:44px;object-fit:contain}
-.q-name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}.q-meta{color:#55527A;font-size:.86rem}
-.q-tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:.74rem;font-weight:600;margin-left:6px}
-.q-Easy{background:#DCFCE7;color:#166534}.q-Medium{background:#FFEDD5;color:#9A3412}.q-Hard{background:#FEE2E2;color:#991B1B}
-.q-bar{height:10px;background:#E4E3F8;border-radius:99px;overflow:hidden}
-.q-bar i{display:block;height:100%;background:linear-gradient(90deg,#4F46E5,#7C3AED)}
-.q-line{display:flex;justify-content:space-between;align-items:center;font-weight:600}
-.q-time{font-size:1.35rem;font-weight:800;color:#4F46E5;font-variant-numeric:tabular-nums}.q-low{color:#B91C1C}
-.q-ask{background:#fff;border:1px solid #E4E3F8;border-radius:20px;padding:22px;font-size:1.15rem;font-weight:600;
- white-space:pre-wrap;overflow-wrap:anywhere}
-.q-ring{width:150px;height:150px;border-radius:50%;margin:10px auto;display:grid;place-items:center}
-.q-ring div{width:118px;height:118px;border-radius:50%;background:#F8F9FF;display:grid;place-items:center;
- font-size:1.9rem;font-weight:800;color:#4F46E5}
-.q-mid{text-align:center}.q-big{font-size:1.7rem;font-weight:800}
-.q-badge{display:inline-block;background:#FFEDD5;color:#9A3412;border-radius:99px;padding:6px 16px;font-weight:700}
-.q-rev{background:#fff;border:1px solid #E4E3F8;border-radius:16px;padding:16px;margin-bottom:10px;overflow-wrap:anywhere}
-.q-opt{border-radius:10px;padding:7px 12px;margin-top:6px;border:1px solid #E9E8FA}
-.q-good{background:#DCFCE7;border-color:#22C55E;color:#14532D}.q-bad{background:#FEE2E2;border-color:#EF4444;color:#7F1D1D}
-.q-pod{display:flex;align-items:flex-end;gap:10px;justify-content:center}
-.q-pod>div{flex:1;max-width:180px;text-align:center;font-weight:600;font-size:.9rem;overflow-wrap:anywhere}
-.q-step{border-radius:16px 16px 0 0;color:#fff;display:grid;place-items:center;font-size:1.5rem;font-weight:800;margin-top:8px}
-.q-av{width:42px;height:42px;border-radius:50%;background:#E0E7FF;color:#3730A3;display:inline-grid;place-items:center;
- font-weight:700;flex:none}
-.q-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #E4E3F8;border-radius:14px;
- padding:9px 14px;margin-bottom:8px}
-.q-row>div:nth-child(3){flex:1;min-width:0;overflow-wrap:anywhere}
-.q-me{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-me .q-meta{color:#E0E7FF}
-.q-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.q-kpi{color:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 8px 20px #4F46E522}
-.q-kpi i{font-style:normal;font-size:1.5rem;float:right}.q-kpi b{display:block;font-size:1.9rem;line-height:1.3}
-.q-kpi span{font-size:.86rem}
-.q-head{display:flex;gap:14px;align-items:center}.q-head>div:last-child{min-width:0}
-.q-head .q-tile{background:#EEF0FF;border-radius:16px;width:56px;height:56px;display:grid;place-items:center;flex:none}
-.q-off{background:#E5E7EB;color:#374151}
-.q-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 10px}
+.st-key-row_head [data-testid="stColumn"]:first-child{flex:1 1 auto}
+.st-key-row_head [data-testid="stColumn"]:last-child{flex:0 0 auto}
+.st-key-row_nav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #DCDDEA;
+ padding:6px max(10px,calc(50vw - 340px)) 8px;width:100%}
+.stApp .st-key-row_nav button{padding:4px 2px;border-color:transparent;background:transparent;color:#5B5D78}
+.stApp .st-key-row_nav button p{font-size:.8rem;color:inherit;text-align:center}
+.stApp .st-key-row_nav button[kind="primary"]{color:#4F46E5;background:#EEF0FF}
+.stApp .st-key-nav_admin{border-bottom:1px solid #DCDDEA}
+.st-key-nav_admin [data-testid="stHorizontalBlock"]{gap:0;flex-wrap:wrap}
+.st-key-nav_admin [data-testid="stColumn"]{width:auto;min-width:0;flex:0 0 auto}
+.stApp .st-key-nav_admin button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:4px 12px;color:#5B5D78}
+.stApp .st-key-nav_admin button p{color:inherit;font-size:.92rem;white-space:nowrap}
+.stApp .st-key-nav_admin button[kind="primary"]{border-bottom-color:#4F46E5;color:#4F46E5}
+.stApp .st-key-nav_admin button:hover{color:#4F46E5}
+@media(max-width:640px){.st-key-row_nav{padding-bottom:44px}.stApp .st-key-row_nav button p{font-size:.7rem}
+ .st-key-row_head .q-school{display:none}[data-testid="stMainBlockContainer"]{padding-bottom:10rem}.stApp .st-key-nav_admin button{padding:2px 9px;min-height:40px}}
 [class*="st-key-tabs_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.6rem;
  grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
-[class*="st-key-tabs_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
-.stApp [data-testid="stForm"]{background:#fff;border-radius:18px;border-color:#E4E3F8}
+[class*="st-key-tabs_"] [data-testid="stColumn"],[class*="st-key-nums_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
+[class*="st-key-nums_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.7rem;padding:4px;
+ grid-template-columns:repeat(auto-fill,minmax(42px,1fr));justify-items:center}
+.stApp [class*="st-key-nums_"] button{padding:0;width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;border-width:2px;border-color:#4F46E5}
+.q-page{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 24px;flex-wrap:wrap;margin-top:6px}
+.q-page h2{margin:0}.q-page p{margin:4px 0 0;color:#5B5D78}.q-page .q-ur{color:#5B5D78;font-size:1.05rem}
+.q-top{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:600;color:#1B1B3A;min-width:0}
+.q-top>div span{font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:700;color:#4F46E5;margin-left:8px}
+.q-school{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#5B5D78;font-size:.95rem;overflow-wrap:anywhere}
+.q-school img{height:30px;max-width:64px;object-fit:contain}.q-top .q-school{border-left:1px solid #DCDDEA;padding-left:12px;font-size:.88rem}
+.q-stats,.q-kpis{display:grid;background:#fff;border:1px solid #DCDDEA;border-radius:12px;overflow:hidden;gap:1px}
+.q-stats{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}.q-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.q-stat{padding:12px 6px;text-align:center;box-shadow:0 0 0 1px #DCDDEA}
+.q-stat b{display:block;font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums}.q-stat span{font-size:.8rem;color:#5B5D78}
+.q-kpis>div{padding:16px 20px;box-shadow:0 0 0 1px #DCDDEA}
+.q-kpis span{color:#5B5D78;font-size:.9rem}.q-kpis b{display:block;font-size:1.75rem;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.q-tile{text-align:center;font-size:1.7rem;line-height:1.4}.q-tile img{width:40px;height:40px;object-fit:contain}
+.q-name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}.q-meta{color:#5B5D78;font-size:.9rem}
+.q-facts{display:inline-flex;flex-wrap:wrap;gap:2px 16px}.q-mid .q-facts{justify-content:center}
+.q-tag{display:inline-block;border-radius:6px;padding:1px 8px;font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:700;margin-left:8px;
+ letter-spacing:0;vertical-align:middle}
+.q-Easy,.q-A{background:#DCFCE7;color:#166534}.q-Medium{background:#FFEDD5;color:#9A3412}.q-Hard,.q-D,.q-F{background:#FEE2E2;color:#991B1B}
+.q-B,.q-C{background:#E0E7FF;color:#3730A3}.q-off{background:#E8E9F1;color:#44465E}
+.q-bar{height:6px;background:#E3E5F0;border-radius:3px;overflow:hidden}.q-bar i{display:block;height:100%;background:#4F46E5}
+.q-line{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:4px}
+.q-time{font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}.q-low{color:#B91C1C}
+.q-ask{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:20px;font-size:1.15rem;
+ font-weight:700;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.q-ring{width:140px;height:140px;border-radius:50%;margin:14px auto;display:grid;place-items:center}
+.q-ring div{width:116px;height:116px;border-radius:50%;background:#F6F7FB;display:grid;place-items:center;font-size:1.7rem;font-weight:600}
+.q-mid{text-align:center}.q-big{font-size:1.55rem;font-weight:600;margin-top:6px}
+.q-badge{display:inline-block;background:#FFEDD5;color:#9A3412;border-radius:6px;padding:5px 14px;font-weight:700;margin-top:8px}
+.q-rev{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:16px;margin-bottom:10px;overflow-wrap:anywhere}
+.q-opt{border-radius:6px;padding:7px 12px;margin-top:6px;border:1px solid #E3E5F0}
+.q-good{background:#DCFCE7;border-color:#22C55E;color:#14532D}.q-bad{background:#FEE2E2;border-color:#EF4444;color:#7F1D1D}
+.q-pod{display:flex;align-items:flex-end;gap:4px;justify-content:center;border-bottom:2px solid #4F46E5}
+.q-pod>div{flex:1;max-width:180px;text-align:center;font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
+.q-crown{height:24px}.q-step{border-radius:6px 6px 0 0;display:grid;place-items:center;font-size:1.4rem;font-weight:600;margin-top:8px}
+.q-av{width:40px;height:40px;border-radius:50%;background:#E0E7FF;color:#3730A3;display:inline-grid;place-items:center;font-weight:700;flex:none}
+.q-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #DCDDEA;margin-top:-1px;padding:10px 14px}
+.q-row:first-child{border-radius:12px 12px 0 0}.q-row:last-child{border-radius:0 0 12px 12px}.q-row:only-child{border-radius:12px}
+.q-row>div:nth-child(3){flex:1;min-width:0;overflow-wrap:anywhere}
+.q-me{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-me .q-meta{color:#E0E7FF}
+.q-head{display:flex;gap:14px;align-items:center}.q-head>div:last-child{min-width:0}
+.q-head .q-tile{background:#F1F2FA;border-radius:8px;width:52px;height:52px;display:grid;place-items:center;flex:none}
+.q-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 10px}
 .q-ur{font-family:'Noto Naskh Arabic','Noto Nastaliq Urdu',serif;direction:rtl;unicode-bidi:isolate;display:inline-block}
 .q-ask,.q-rev .q-name,.q-opt{unicode-bidi:plaintext}
-[class*="st-key-nums_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.4rem;
- grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}
-[class*="st-key-nums_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
-[class*="st-key-nums_"] button{padding:2px;min-height:40px}
-.q-D,.q-F{background:#FEE2E2;color:#991B1B}.q-A{background:#DCFCE7;color:#166534}.q-B,.q-C{background:#E0E7FF;color:#3730A3}
 .q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#4F46E5,#7C3AED);color:#fff;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
-.q-splash b{font-size:2.6rem;font-weight:800}
-.q-load{width:180px;height:8px;border-radius:99px;background:#ffffff40;overflow:hidden}
+.q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
+.q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
 @keyframes qload{from{width:0}to{width:100%}}@keyframes qout{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.q-splash,.q-load i{animation-duration:.01s}}
 </style>"""
 
 
@@ -1180,9 +1212,13 @@ def use_light_theme():
     try:
         from streamlit import config
         if config.get_option("theme.primaryColor") != "#4F46E5":
-            for key, value in {"base": "light", "primaryColor": "#4F46E5", "backgroundColor": "#F8F9FF",
-                               "secondaryBackgroundColor": "#EEF0FF", "showWidgetBorder": True, "textColor": "#1E1B4B"}.items():
-                config.set_option("theme." + key, value)
+            for key, value in {"base": "light", "primaryColor": "#4F46E5", "backgroundColor": "#F6F7FB",
+                               "secondaryBackgroundColor": "#FFFFFF", "showWidgetBorder": True, "textColor": "#1B1B3A",
+                               "borderColor": "#C9CBDD", "baseRadius": "8px"}.items():
+                try:
+                    config.set_option("theme." + key, value)
+                except Exception:
+                    pass  # an option this Streamlit version does not have
     except Exception:
         pass
 
@@ -1193,6 +1229,25 @@ def ur(text):
 
 def grade_tag(score):
     return f'<span class="q-tag q-{grade(score)[0]}">Grade {grade(score)}</span>'
+
+
+def facts_html(items):
+    return '<span class="q-facts">' + "".join(f"<span>{esc(x)}</span>" for x in items) + "</span>"
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def school_info(url):
+    return {x["k"]: x["v"] for x in rows("SELECT k, v FROM settings WHERE k IN ('school_name','school_line','school_logo')")}
+
+
+def school_line():
+    school = school_info(secret("DATABASE_URL"))
+    picture = f'<img src="{esc(school["school_logo"])}" alt="">' if school.get("school_logo") else ""
+    return f'<div class="q-school">{picture}{esc(school["school_name"])}</div>' if school.get("school_name") else ""
+
+
+def brand_bar(role=""):
+    st.html(f'<div class="q-top">{logo(36)}<div>Qwizly{f"<span>{role}</span>" if role else ""}</div>{school_line()}</div>')
 
 
 def go(page, **extra):
@@ -1221,7 +1276,7 @@ def auth_page():
     titles = {"login": ("Welcome Back!", "Login to continue your learning journey<br>" + ur("اپنی تعلیم کا سفر جاری رکھیں")),
               "signup": ("Create your account", "Join Qwizly and start earning XP<br>" + ur("نیا اکاؤنٹ بنائیں اور پڑھائی شروع کریں")),
               "forgot": ("Reset password", "We will email you a 6 digit code")}
-    st.html(f'<div class="q-mid">{logo(84)}<div class="q-big">{titles[mode][0]}</div>'
+    st.html(f'<div class="q-mid">{logo(72)}{school_line()}<div class="q-big">{titles[mode][0]}</div>'
             f'<div class="q-meta">{titles[mode][1]}</div></div>')
     if ss.get("auth_error"):
         st.error(ss.pop("auth_error"))
@@ -1299,7 +1354,7 @@ def auth_page():
                     st.rerun()
             st.button("Send a new code", type="tertiary", on_click=lambda: ss.pop("otp_email", None))
         st.button("Back to login", type="tertiary", on_click=lambda: ss.update(auth="login"))
-    st.html('<div class="q-mid" style="font-size:2.4rem" aria-hidden="true">📚✏️</div>')
+    st.html(f'<div class="q-mid">{BOOKS}</div>')
 
 
 # ------------------------------------------------------------------ student screens
@@ -1350,9 +1405,9 @@ def quiz_cards(user, quizzes, where):
             best = f'<div class="q-meta">Best score: <b>{q["best"]:g}%</b>{grade_tag(q["best"])}</div>' if q["used"] else ""
             st.html(f'<div class="q-name">{esc(q["icon"])} {esc(q["title"])}'
                     f'<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
-                    f'<div class="q-meta">{esc(" • ".join(facts))}</div>{best}')
+                    f'<div class="q-meta">{facts_html(facts)}</div>{best}')
             if q["group"] == "open":
-                st.button("▶ Play again" if q["used"] else "▶ Play", key=f"cta_{where}_{q['id']}", type="primary",
+                st.button(":material/play_arrow: Play again" if q["used"] else ":material/play_arrow: Play", key=f"cta_{where}_{q['id']}", type="primary",
                           width="stretch", on_click=play, args=(user["id"], q["id"]))
             if q["used"]:
                 st.button("See last result", key=f"last_{where}_{q['id']}", width="stretch", on_click=go, args=("result",),
@@ -1360,11 +1415,11 @@ def quiz_cards(user, quizzes, where):
 
 
 def home_page(user):
-    st.html(f'<div class="q-top">{logo(40)} Qwizly</div>')
+    brand_bar()
     streak = live_streak(user)
-    fire = f"<div>🔥 {streak} day streak</div>" if streak else ""
-    st.html(f'<div class="q-hero"><b>Hello, {esc(user["name"].split()[0])}! 👋</b>'
-            f'Ready to test your knowledge today? {ur("آج پڑھائی جاری رکھیں")}{fire}</div>')
+    fire = f'<span class="q-tag q-Medium">{streak} day streak</span>' if streak else ""
+    st.html(f'<div class="q-page"><div><h2>Hello, {esc(user["name"].split()[0])}!{fire}</h2>'
+            f'<p>Ready to test your knowledge today?</p></div>{ur("آج پڑھائی جاری رکھیں")}</div>')
     a = open_attempt(user["id"])
     if a:
         st.warning(f"Your quiz **{md(a['quiz_title'])}** is still running.")
@@ -1421,7 +1476,7 @@ def timer(deadline):
     if left <= 0:
         st.rerun()  # the full run sees that time is over and submits
     st.html(f'<div class="q-line"><span>Time left</span>'
-            f'<span class="q-time {"q-low" if left < 60 else ""}">⏱ {clock(left)}</span></div>')
+            f'<span class="q-time {"q-low" if left < 60 else ""}">{clock(left)}</span></div>')
 
 
 def submit_quiz(uid):
@@ -1456,7 +1511,7 @@ def play_page(user):
     st.html(f'<div class="q-ask">{esc(q["q"])}</div>')
     for n, option in enumerate(q["o"]):
         chosen = a["answers"][i] == n
-        st.button(f"{'✓' if chosen else LETTERS[n]}   {md(option)}", key=f"opt_{i}_{n}", width="stretch",
+        st.button(f"**{'✓' if chosen else LETTERS[n]}** {md(option)}", key=f"opt_{i}_{n}", width="stretch",
                   type="primary" if chosen else "secondary", on_click=save_answer, args=(user["id"], a["id"], i, n))
     left = sum(x is None for x in a["answers"])
     with st.container(key="row_move"):
@@ -1477,11 +1532,13 @@ def play_page(user):
             st.button(f"Go to question {missing[0]}", width="stretch", on_click=go, args=("play",),
                       kwargs={"q_index": missing[0] - 1})
             st.button("Submit anyway", key="submit_anyway", width="stretch", on_click=submit_quiz, args=(user["id"],))
+    st.html(f"<style>.st-key-pal_{i} button{{outline:3px solid #F97316;outline-offset:2px}}</style>")
     with st.expander(f"All questions ({total - left} of {total} answered)"):
         with st.container(key="nums_play"):
             for n, col in enumerate(st.columns(total)):
-                col.button(f"{n + 1}{'' if a['answers'][n] is None else ' ✓'}", key=f"pal_{n}", width="stretch",
-                           type="primary" if n == i else "secondary", on_click=go, args=("play",), kwargs={"q_index": n})
+                col.button(str(n + 1), key=f"pal_{n}", width="stretch",
+                           type="secondary" if a["answers"][n] is None else "primary", on_click=go, args=("play",),
+                           kwargs={"q_index": n})
         if i < total - 1:
             st.write("To finish early, submit here. You cannot come back after submitting.")
             st.button("Submit now", on_click=submit_quiz, args=(user["id"],))
@@ -1500,25 +1557,54 @@ def result_page(user):
                   user["id"], r["quiz_id"], r["submitted_at"])["n"]
     quiz = next((q for q in live_quizzes(user["id"]) if q["id"] == r["quiz_id"]), None)
     limit = f" of {quiz['max_attempts']}" if quiz and quiz["max_attempts"] else ""
-    if st.session_state.pop("party", False) and score >= 60:
+    if st.session_state.pop("party", False) and score > BADGE_ABOVE:
         st.balloons()
-    st.html(f'<div class="q-mid"><div style="font-size:3.2rem">{"🏆" if score >= 60 else "📚"}</div>'
+    st.html(f'<div class="q-mid">{TROPHY if score >= 60 else BOOKS}'
             f'<div class="q-big">{title}</div><div class="q-meta">{esc(r["quiz_title"])}</div>'
-            f'<div class="q-meta">{esc(r["test_type"])} test • attempt {attempt}{limit} • {when(r["submitted_at"])}</div>'
+            f'<div class="q-meta">{facts_html([r["test_type"] + " test", f"Attempt {attempt}{limit}", when(r["submitted_at"])])}</div>'
             f'<div class="q-ring" style="background:conic-gradient(#22C55E {score}%,#E4E3F8 0)"><div>{shown}</div></div>'
             + f'<div class="q-name">{num(r["marks"])} / {num(r["total_marks"])} marks{grade_tag(score)}</div>'
-            + ('<span class="q-badge">🏅 Top Performer!</span>' if score > BADGE_ABOVE else "") + "</div>")
+            + ('<span class="q-badge">Top Performer!</span>' if score > BADGE_ABOVE else "") + "</div>")
     items = [("Correct", r["correct"]), ("Wrong", r["wrong"]), ("Time", clock(r["seconds"])), ("XP", f"+{r['xp']}")]
     if r["skipped"]:
         items.insert(2, ("Skipped", r["skipped"]))
     stats_row(items)
     st.caption(md(r["xp_note"]))
     text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
-    st.link_button("📤 Share Score on WhatsApp", "https://wa.me/?text=" + quote(text), width="stretch")
+    st.link_button(":material/share: Share Score on WhatsApp", "https://wa.me/?text=" + quote(text), width="stretch")
+    st.download_button(":material/print: Download result card", result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
+                       "text/html", width="stretch")
     st.button("Review Answers", type="primary", width="stretch", on_click=go, args=("review",))
     if quiz and quiz["group"] == "open":
         st.button("Retake Quiz", width="stretch", on_click=play, args=(user["id"], r["quiz_id"]))
     st.button("Go to Home", width="stretch", on_click=go, args=("home",))
+
+
+def result_card(r, person):
+    """One printable page. The browser's print window can also save it as a PDF."""
+    school = school_info(secret("DATABASE_URL"))
+    badge = f'<img src="{esc(school["school_logo"])}" alt="">' if school.get("school_logo") else logo(64)
+    lines = [("Student", person["name"]), ("Roll No", person["roll_no"]), ("Class", person["class_name"]),
+             ("Paper", r["quiz_title"]), ("Test type", r["test_type"]), ("Date", when(r["submitted_at"])),
+             ("Correct", r["correct"]), ("Wrong", r["wrong"]), ("Not answered", r["skipped"]), ("Time taken", clock(r["seconds"]))]
+    table = "".join(f"<tr><th>{k}</th><td dir='auto'>{esc(v)}</td></tr>" for k, v in lines if v != "")
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Result card</title><style>
+body{{font-family:Nunito,'Segoe UI',Arial,sans-serif;color:#1B1B3A;margin:0;background:#F6F7FB}}
+main{{max-width:640px;margin:24px auto;background:#fff;border:2px solid #4F46E5;border-radius:12px;padding:32px}}
+header{{display:flex;gap:16px;align-items:center;border-bottom:2px solid #4F46E5;padding-bottom:16px}}
+header img{{height:64px;max-width:110px;object-fit:contain}}h1{{font-size:22px;margin:0}}header p{{margin:4px 0 0;color:#5B5D78}}
+h2{{font-size:18px;margin:22px 0 10px}}table{{width:100%;border-collapse:collapse}}
+th,td{{text-align:left;padding:9px 4px;border-bottom:1px solid #DCDDEA}}th{{width:38%;font-weight:600;color:#5B5D78}}
+.sum{{display:flex;justify-content:space-between;margin-top:22px;background:#EEF0FF;border-radius:8px;padding:16px 20px}}
+.sum b{{display:block;font-size:24px}}.sign{{margin:64px 0 0 auto;width:220px;border-top:1px solid #1B1B3A;text-align:center;padding-top:6px}}
+button{{display:block;margin:20px auto;padding:12px 24px;border:0;border-radius:8px;background:#4F46E5;color:#fff;font-size:16px}}
+@media print{{button{{display:none}}body{{background:#fff}}main{{margin:0 auto}}*{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}}}
+</style></head><body><main><header>{badge}<div><h1>{esc(school.get("school_name") or "Qwizly")}</h1>
+<p>{esc(school.get("school_line") or "Learn. Play. Win.")}</p></div></header><h2>Result card</h2><table>{table}</table>
+<div class="sum"><div>Marks<b>{num(r["marks"])} / {num(r["total_marks"])}</b></div><div>Percent<b>{r["score"]:g}%</b></div>
+<div>Grade<b>{grade(r["score"])}</b></div></div><div class="sign">Teacher's signature</div></main>
+<button onclick="print()">Print or save as PDF</button></body></html>""".encode()
 
 
 def review_html(detail):
@@ -1531,7 +1617,7 @@ def review_html(detail):
             note += " (your answer)" if k == d["a"] else ""
             lines += f'<div class="q-opt {css}">{LETTERS[k]}. {esc(option)}<b>{note}</b></div>'
         skipped = '<div class="q-meta">Not answered</div>' if d["a"] is None else ""
-        why = f'<div class="q-meta" style="margin-top:8px">💡 {esc(d["e"])}</div>' if d["e"] else ""
+        why = f'<div class="q-meta" style="margin-top:8px"><b>Explanation:</b> {esc(d["e"])}</div>' if d["e"] else ""
         out.append(f'<div class="q-rev"><div class="q-name" style="white-space:pre-wrap">{n}. {esc(d["q"])}</div>'
                    f'{skipped}{lines}{why}</div>')
     return "".join(out)
@@ -1557,13 +1643,13 @@ def leaderboard_page(user):
         st.info("No XP earned in this period yet. Play a quiz and take the first place!")
         return
     pods = ""
-    for spot, height, color, medal in ((1, 92, "#64748B", "🥈"), (0, 124, "#4F46E5", "👑"), (2, 70, "#9A3412", "🥉")):
+    for spot, height, color, medal in ((1, 84, "#A5B4FC", ""), (0, 116, "#4F46E5", CROWN), (2, 60, "#C7D2FE", "")):
         if spot < len(board):
             b = board[spot]
-            pods += (f'<div><div style="font-size:1.5rem">{medal}</div><span class="q-av">{initials(b["name"])}</span>'
+            pods += (f'<div><div class="q-crown">{medal}</div><span class="q-av">{initials(b["name"])}</span>'
                      f'<div>{esc(b["name"])}{" (You)" if b["id"] == user["id"] else ""}</div>'
                      f'<div class="q-meta">{b["xp"]:,} XP</div>'
-                     f'<div class="q-step" style="height:{height}px;background:{color}">{b["rank"]}</div></div>')
+                     f'<div class="q-step" style="height:{height}px;background:{color};color:{"#fff" if spot == 0 else "#312E81"}">{b["rank"]}</div></div>')
     st.html(f'<div class="q-pod">{pods}</div>')
     listed = board[3:10] + [b for b in board[10:] if b["id"] == user["id"]]
     st.html("".join(
@@ -1577,7 +1663,7 @@ def leaderboard_page(user):
 def profile_page(user):
     st.html(f'<div class="q-mid"><span class="q-av" style="width:76px;height:76px;font-size:1.6rem">'
             f'{initials(user["name"])}</span><div class="q-big">{esc(user["name"])}</div>'
-            f'<div class="q-meta">{esc(" • ".join(filter(None, [user["roll_no"], real_email(user), user["class_name"]])))}'
+            f'<div class="q-meta">{facts_html(filter(None, [user["roll_no"], real_email(user), user["class_name"]]))}'
             f'</div></div>')
     s = user_stats(user["id"])
     stats_row([("Total XP", f"{s['xp']:,}"), ("Quizzes", s["taken"]), ("Accuracy", f"{s['accuracy']}%"),
@@ -1591,7 +1677,7 @@ def profile_page(user):
     if not history:
         st.info("You have not taken a quiz yet.")
     for r in history:
-        st.button(f"{md(r['quiz_title'])}  •  {md(format(r['score'], 'g'))}% ({md(grade(r['score']))})  •  {r['xp']} XP  •  "
+        st.button(f"{md(r['quiz_title'])},  {md(format(r['score'], 'g'))}% ({md(grade(r['score']))}),  {r['xp']} XP,  "
                   f"{md(when(r['submitted_at']))}", key=f"res_{r['id']}", width="stretch",
                   on_click=go, args=("result",), kwargs={"result_id": r["id"]})
     with st.expander("Edit profile"):
@@ -1631,7 +1717,7 @@ def profile_page(user):
 def bottom_nav():
     page = st.session_state.page
     with st.container(key="row_nav"):
-        tabs = [("🏠 Home", "home"), ("📝 Quiz", "quizzes"), ("🏆 Leaderboard", "board"), ("👤 Profile", "profile")]
+        tabs = [(":material/home: Home", "home"), (":material/description: Quiz", "quizzes"), (":material/emoji_events: Leaderboard", "board"), (":material/person: Profile", "profile")]
         for col, (label, target) in zip(st.columns(4), tabs):
             col.button(label, key=f"nav_{target}", width="stretch", type="primary" if page == target else "secondary",
                        on_click=go, args=(target,))
@@ -1658,18 +1744,14 @@ def to(page, **extra):
         st.session_state[key] = value
 
 
-def hero(title, text, urdu=""):
-    st.html(f'<div class="q-hero"><b>{esc(title)}</b>{esc(text)}{"<br>" + ur(urdu) if urdu else ""}</div>')
+def page_head(title, text, urdu=""):
+    st.html(f'<div class="q-page"><div><h2>{esc(title)}</h2><p>{esc(text)}</p></div>{ur(urdu) if urdu else ""}</div>')
 
 
 def kpis(items):
-    st.html('<div class="q-kpis">' + "".join(
-        f'<div class="q-kpi" style="background:{color}"><i>{icon}</i><b>{esc(value)}</b><span>{esc(name)}</span></div>'
-        for icon, name, value, color in items) + "</div>")
-
-
-BLUE, PURPLE = "linear-gradient(135deg,#4F46E5,#4338CA)", "linear-gradient(135deg,#7C3AED,#6D28D9)"
-ORANGE, GREEN = "linear-gradient(135deg,#C2410C,#9A3412)", "linear-gradient(135deg,#15803D,#166534)"
+    """A ruled strip of (name, value) numbers."""
+    st.html('<div class="q-kpis">' + "".join(f'<div><span>{esc(name)}</span><b>{esc(value)}</b></div>' for name, value in items)
+            + "</div>")
 
 
 def confirm(label, key, action, *args):
@@ -1686,25 +1768,25 @@ def admin_dashboard(user):
     own = "" if boss else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
     args = () if boss else (user["id"],)
     start = day_start(today())
-    hero(f"Hello, {user['name'].split()[0]}! 👋", "Create papers, add MCQs and see how your students are doing.",
+    page_head(f"Hello, {user['name'].split()[0]}!", "Create papers, add MCQs and see how your students are doing.",
          "کنٹرول پینل — تمام بات ایک جگہ")
     mine = staff_quizzes(user)
-    items = [("📝", "Active papers", sum(q["status"] == "published" for q in mine), PURPLE),
-             ("🎯", "Attempts today",
-              one("SELECT COUNT(*) AS n FROM results r WHERE r.submitted_at>=?" + own, start, *args)["n"], ORANGE)]
+    items = [("Active papers", sum(q["status"] == "published" for q in mine)),
+             ("Attempts today",
+              one("SELECT COUNT(*) AS n FROM results r WHERE r.submitted_at>=?" + own, start, *args)["n"])]
     if boss:
-        items.insert(0, ("🎓", "Total students", one("SELECT COUNT(*) AS n FROM users WHERE role='student'")["n"], BLUE))
-        items.append(("🔥", "Active users today", one("SELECT COUNT(*) AS n FROM users WHERE last_seen>=? AND "
-                                                     "role='student'", start)["n"], GREEN))
+        items.insert(0, ("Total students", one("SELECT COUNT(*) AS n FROM users WHERE role='student'")["n"]))
+        items.append(("Active users today", one("SELECT COUNT(*) AS n FROM users WHERE last_seen>=? AND "
+                                                     "role='student'", start)["n"]))
     kpis(items)
     st.subheader("Quick actions")
     with st.container(key="tabs_quick"):
         cols = st.columns(4 if boss else 2)
-        cols[0].button("✨ Create a paper", key="cta_quick", type="primary", width="stretch", on_click=to, args=("create",))
-        cols[1].button("❓ Add questions", key="quick_q", width="stretch", on_click=to, args=("questions",))
+        cols[0].button(":material/add_circle: Create a paper", key="cta_quick", type="primary", width="stretch", on_click=to, args=("create",))
+        cols[1].button(":material/quiz: Add questions", key="quick_q", width="stretch", on_click=to, args=("questions",))
         if boss:
-            cols[2].button("🗂️ Add a category", key="quick_c", width="stretch", on_click=to, args=("cats",))
-            cols[3].button("👥 Manage users", key="quick_u", width="stretch", on_click=to, args=("users",))
+            cols[2].button(":material/folder: Add a category", key="quick_c", width="stretch", on_click=to, args=("cats",))
+            cols[3].button(":material/group: Manage users", key="quick_u", width="stretch", on_click=to, args=("users",))
     left, right = st.columns(2)
     with left, st.container(border=True, key="card_chart"):
         st.subheader("Attempts, last 14 days")
@@ -1730,7 +1812,7 @@ def admin_dashboard(user):
     last = rows("SELECT u.name, u.class_name, r.quiz_title, r.score, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
                 "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
     st.html("".join(f'<div class="q-row"><span></span><span class="q-av">{initials(r["name"])}</span><div>{esc(r["name"])}'
-                    f'<div class="q-meta">{esc(r["quiz_title"])} • {when(r["submitted_at"])}</div></div>'
+                    f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div>'
                     f'<span>{r["score"]:g}%{grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-meta">No attempts yet.</div>')
 
 
@@ -1758,7 +1840,7 @@ def category_form(cat, next_order=1):
         upload = st.file_uploader("Your own icon image (optional)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove icon image") if c["image"] else False
         active = st.checkbox("Show to students", bool(c["active"]))
-        sent = st.form_submit_button("Save changes" if cat else "➕ Add category", type="primary", width="stretch")
+        sent = st.form_submit_button("Save changes" if cat else ":material/add: Add category", type="primary", width="stretch")
     if not sent:
         return
     image, error = icon_data(upload) if upload else ("" if drop else c["image"], None)
@@ -1789,7 +1871,7 @@ def show_category(cat_id, active):
 
 
 def admin_categories(user):
-    hero("Categories 🗂️", "Add subjects for your papers. Students see them on their home screen.")
+    page_head("Categories", "Add subjects for your papers. Students see them on their home screen.")
     cats = rows("SELECT c.*, (SELECT COUNT(*) FROM quizzes q WHERE q.category_id=c.id) AS quizzes FROM categories c "
                 "ORDER BY c.sort_order, c.title")
     left, right = st.columns([2, 3])
@@ -1807,11 +1889,11 @@ def admin_categories(user):
                 with st.container(key=f"tabs_cat_{c['id']}"):
                     x, y, z = st.columns(3)
                     editing = st.session_state.get("edit_cat") == c["id"]
-                    x.button("Close" if editing else "✏️ Edit", key=f"ec_{c['id']}", width="stretch", on_click=to,
+                    x.button("Close" if editing else ":material/edit: Edit", key=f"ec_{c['id']}", width="stretch", on_click=to,
                              args=("cats",), kwargs={"edit_cat": None if editing else c["id"]})
-                    y.button("🙈 Hide" if c["active"] else "👁️ Show", key=f"hc_{c['id']}", width="stretch",
+                    y.button(":material/visibility_off: Hide" if c["active"] else ":material/visibility: Show", key=f"hc_{c['id']}", width="stretch",
                              on_click=show_category, args=(c["id"], 0 if c["active"] else 1))
-                    with z.popover("🗑️ Delete", width="stretch"):
+                    with z.popover(":material/delete: Delete", width="stretch"):
                         if c["quizzes"]:
                             st.write("First delete its papers or move them to another category.")
                         else:
@@ -1909,17 +1991,17 @@ def get_questions(key):
     """Upload, paste or type MCQs. Returns (good questions, problems)."""
     ss = st.session_state
     ver = ss.get("paper_no", 0)
-    how = st.radio("How do you want to add questions?", ["📤 Upload a file", "📋 Paste text", "⌨️ Type in a table"],
+    how = st.radio("How do you want to add questions?", [":material/upload_file: Upload a file", ":material/content_paste: Paste text", ":material/table_rows: Type in a table"],
                    horizontal=True, key=f"how_{key}")
     store = f"rows_{key}_{ver}"
-    if how.startswith("⌨️"):
+    if how.startswith(":material/table_rows:"):
         st.caption("Write one question in each row. Use the last empty row to add more. Options C, D and E can stay empty.")
         return question_table([[""] * 8 for _ in range(10)], f"typed_{key}_{ver}")
-    if how.startswith("📤"):
+    if how.startswith(":material/upload_file:"):
         upload = st.file_uploader("Word (.docx), PDF, Excel (.xlsx), CSV or text file",
                                   type=["docx", "pdf", "xlsx", "csv", "txt"], key=f"file_{key}_{ver}")
         sample = pd.DataFrame([["What is 2 + 2?", "3", "4", "5", "6", "", "B", "2 + 2 = 4"]], columns=COLUMNS)
-        st.download_button("⬇️ Excel/CSV template", sample.to_csv(index=False).encode("utf-8-sig"),
+        st.download_button(":material/download: Excel/CSV template", sample.to_csv(index=False).encode("utf-8-sig"),
                            "qwizly_template.csv", "text/csv", key=f"template_{key}")
         if upload:
             data = upload.getvalue()
@@ -1954,13 +2036,13 @@ def get_questions(key):
 
 
 def admin_create(user):
-    hero("Create a paper ✨", "Choose the details, add your own MCQs, then publish it for students.",
+    page_head("Create a paper", "Choose the details, add your own MCQs, then publish it for students.",
          "ورڈ فائل اپ لوڈ کریں — سسٹم خود سوالات اور جواب چیک کرے گا")
     boss = user["role"] == "admin"
     ver = st.session_state.get("paper_no", 0)
     names = {c["id"]: f"{c['icon']} {c['title']}" for c in rows("SELECT * FROM categories ORDER BY sort_order, title")}
     if boss:
-        names["new"] = "➕ New category"
+        names["new"] = "New category..."
     if not names:
         st.info("There are no categories yet. Please ask the admin to add one.")
         return
@@ -1975,8 +2057,8 @@ def admin_create(user):
         skip = st.checkbox(f"Leave out the {len(problems)} questions that need fixing", key=f"pk_{ver}") if problems else True
         with st.container(key="tabs_save"):
             a, b = st.columns(2)
-            draft = a.button("💾 Save as draft", width="stretch", key="save_draft")
-            live = b.button("🚀 Publish paper", width="stretch", key="cta_publish", type="primary")
+            draft = a.button(":material/save: Save as draft", width="stretch", key="save_draft")
+            live = b.button(":material/publish: Publish paper", width="stretch", key="cta_publish", type="primary")
         st.caption("Students see only published papers. You can edit a draft later in Papers.")
         if not (draft or live):
             return
@@ -1992,7 +2074,7 @@ def admin_create(user):
         quiz_id = save_paper(user, values, new_category, good, live)
         st.session_state.paper_no = ver + 1  # fresh empty page next time
         st.session_state.pop(f"rows_new_{ver}", None)
-        flash(f"Paper published with {len(good)} questions! 🎉" if live else "Draft saved.")
+        flash(f"Paper published with {len(good)} questions." if live else "Draft saved.")
         to("papers" if good else "questions", bank_quiz=quiz_id)
         st.rerun()
 
@@ -2038,8 +2120,8 @@ def set_status(user, quiz_id, status):
 
 
 def admin_papers(user):
-    hero("Papers 📝", "Edit, publish, close or delete your papers.", "روزانہ، ہفتہ وار اور ماہانہ امتحان")
-    st.button("✨ Create a new paper", key="cta_new", type="primary", width="stretch", on_click=to, args=("create",))
+    page_head("Papers", "Edit, publish, close or delete your papers.", "روزانہ، ہفتہ وار اور ماہانہ امتحان")
+    st.button(":material/add_circle: Create a new paper", key="cta_new", type="primary", on_click=to, args=("create",))
     quizzes = staff_quizzes(user)
     a, b = st.columns(2)
     word = a.text_input("Search papers", placeholder="Search by paper or category").strip().lower()
@@ -2053,26 +2135,26 @@ def admin_papers(user):
         with st.container(border=True, key=f"card_quiz_{q['id']}"):
             state = f'<span class="q-tag {"q-Easy" if live else "q-off"}">{q["status"].capitalize()}</span>'
             each = q["question_count"] or q["bank"]
-            more = [q["test_type"], f"+{num(q['marks'])} / -{num(q['minus'])} marks",
-                    f"{q['max_attempts']} attempt(s) each" if q["max_attempts"] else "no attempt limit"]
+            more = [q["test_type"], f"+{num(q['marks'])}" + (f" / -{num(q['minus'])}" if q["minus"] else "") + " per question",
+                    count(q["max_attempts"], "attempt") + " each" if q["max_attempts"] else "no attempt limit"]
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
             st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
                     f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
-                    f'<div class="q-meta">{esc(q["category"] or "No category")} • {q["bank"]} questions, {each} for each '
-                    f'student • {q["minutes"]} min • {q["plays"]} attempts</div>'
-                    f'<div class="q-meta">{esc(" • ".join(more))}</div></div></div>')
+                    f'<div class="q-meta">{facts_html([q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
+                                                       f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"])}</div>'
+                    f'<div class="q-meta">{facts_html(more)}</div></div></div>')
             with st.container(key=f"tabs_quiz_{q['id']}"):
                 w, x, y, z = st.columns(4)
-                w.button("🔒 Close" if live else "🔓 Open again" if q["status"] == "closed" else "🚀 Publish", key=f"pub_{q['id']}", width="stretch",
+                w.button(":material/lock: Close" if live else ":material/lock_open: Open again" if q["status"] == "closed" else ":material/publish: Publish", key=f"pub_{q['id']}", width="stretch",
                          type="secondary" if live else "primary", on_click=set_status,
                          args=(user, q["id"], "closed" if live else "published"))
-                x.button("❓ Questions", key=f"qq_{q['id']}", width="stretch", on_click=to, args=("questions",),
+                x.button(":material/quiz: Questions", key=f"qq_{q['id']}", width="stretch", on_click=to, args=("questions",),
                          kwargs={"bank_quiz": q["id"]})
                 editing = st.session_state.get("edit_quiz") == q["id"]
-                y.button("Close" if editing else "✏️ Edit", key=f"eq_{q['id']}", width="stretch", on_click=to,
+                y.button("Close" if editing else ":material/edit: Edit", key=f"eq_{q['id']}", width="stretch", on_click=to,
                          args=("papers",), kwargs={"edit_quiz": None if editing else q["id"]})
-                with z.popover("🗑️ Delete", width="stretch"):
+                with z.popover(":material/delete: Delete", width="stretch"):
                     confirm("Delete paper", f"quiz_{q['id']}", delete_quiz, q["id"])
             if editing:
                 quiz_form(q)
@@ -2083,7 +2165,7 @@ def pick_quiz(user, key):
     quizzes = {q["id"]: q for q in staff_quizzes(user)}
     if not quizzes:
         st.info("You have no papers yet.")
-        st.button("✨ Create a paper", key="cta_first", type="primary", on_click=to, args=("create",))
+        st.button(":material/add_circle: Create a paper", key="cta_first", type="primary", on_click=to, args=("create",))
         return None
     if st.session_state.get(key) not in quizzes:
         st.session_state.pop(key, None)
@@ -2105,7 +2187,7 @@ def question_form(quiz_id, item):
                   for n in range(5)]
         right = st.radio("Correct option", list(LETTERS), index=q["correct"], horizontal=True, key=f"qc_{key}")
         why = st.text_input("Explanation (optional)", q["explanation"], max_chars=2000, key=f"qe_{key}")
-        sent = st.form_submit_button("Save changes" if item else "➕ Add question", type="primary", width="stretch")
+        sent = st.form_submit_button("Save changes" if item else ":material/add: Add question", type="primary", width="stretch")
     if not sent:
         return
     clean, error = clean_question(text, filled, right, why)
@@ -2130,12 +2212,12 @@ def delete_question(question_id, quiz_id):
 
 
 def admin_questions(user):
-    hero("Questions ❓", "Add, edit or delete the MCQs of a paper.")
+    page_head("Questions", "Add, edit or delete the MCQs of a paper.")
     quiz = pick_quiz(user, "bank_quiz")
     if not quiz:
         return
     live = quiz["status"] == "published"
-    st.button("🔒 Close this paper" if live else "🚀 Open this paper for students", key="cta_pub", type="primary", width="stretch",
+    st.button(":material/lock: Close this paper" if live else ":material/publish: Open this paper for students", key="cta_pub", type="primary",
               on_click=set_status, args=(user, quiz["id"], "closed" if live else "published"))
     with st.container(border=True, key="card_addq"):
         st.subheader("Add questions")
@@ -2145,7 +2227,7 @@ def admin_questions(user):
             question_form(quiz["id"], None)
         else:
             good, problems = get_questions("bank")
-            if good and st.button(f"➕ Add {len(good)} questions", type="primary", width="stretch", key="add_many"):
+            if good and st.button(f":material/add: Add {len(good)} questions", type="primary", width="stretch", key="add_many"):
                 add_questions(quiz["id"], good)
                 st.session_state.paper_no = st.session_state.get("paper_no", 0) + 1
                 flash(f"{len(good)} questions added." + (f" {len(problems)} were left out." if problems else ""))
@@ -2163,9 +2245,9 @@ def admin_questions(user):
             with st.container(key=f"tabs_q_{item['id']}"):
                 a, b = st.columns(2)
                 editing = st.session_state.get("edit_q") == item["id"]
-                a.button("Close" if editing else "✏️ Edit", key=f"ei_{item['id']}", width="stretch", on_click=to,
+                a.button("Close" if editing else ":material/edit: Edit", key=f"ei_{item['id']}", width="stretch", on_click=to,
                          args=("questions",), kwargs={"edit_q": None if editing else item["id"]})
-                with b.popover("🗑️ Delete", width="stretch"):
+                with b.popover(":material/delete: Delete", width="stretch"):
                     confirm("Delete question", f"q_{item['id']}", delete_question, item["id"], quiz["id"])
             if editing:
                 question_form(quiz["id"], item)
@@ -2203,10 +2285,10 @@ def report_html(report):
     for q in report:
         ok, bad = round(100 * q["ok"] / q["n"]), round(100 * q["bad"] / q["n"])
         name, css = ("Easy", "Easy") if ok >= 75 else ("Moderate", "Medium") if ok >= 50 else ("Hard - teach again", "Hard")
-        where = f'{esc(q["paper"])} • ' if q.get("paper") else ""
         out += (f'<div class="q-rev"><div class="q-name">{esc(q["q"][:200])}<span class="q-tag q-{css}">{name}</span></div>'
-                f'<div class="q-bar" style="margin:8px 0"><i style="width:{ok}%"></i></div><div class="q-meta">{where}'
-                f'✓ {ok}% correct • ✗ {bad}% wrong • {max(0, 100 - ok - bad)}% skipped • {q["n"]} attempts</div></div>')
+                f'<div class="q-bar" style="margin:8px 0"><i style="width:{ok}%"></i></div><div class="q-meta">'
+                + facts_html(([q["paper"]] if q.get("paper") else []) + [f"{ok}% correct", f"{bad}% wrong",
+                             f"{max(0, 100 - ok - bad)}% skipped", count(q["n"], "attempt")]) + "</div></div>")
     return out
 
 
@@ -2220,7 +2302,7 @@ def file_name(text):
 
 
 def admin_results(user):
-    hero("Results 📈", "Ranking, answer sheets and question analysis of each paper.", "تمام نتائج")
+    page_head("Results", "Ranking, answer sheets and question analysis of each paper.", "تمام نتائج")
     quiz = pick_quiz(user, "result_quiz")
     if not quiz:
         return
@@ -2230,21 +2312,21 @@ def admin_results(user):
         st.info("Nobody has taken this paper yet.")
         return
     best = ranked(found)
-    kpis([("🎓", "Students", len(best), BLUE), ("🎯", "Attempts", len(found), ORANGE),
-          ("📊", "Average of best scores", f"{sum(b['score'] for b in best) / len(best):.0f}%", PURPLE),
-          ("🏆", "Best score", f"{best[0]['score']:g}%", GREEN)])
-    view = st.radio("View", ["🏅 Ranking", "📄 Answer sheets", "🔍 Question analysis"], horizontal=True,
+    kpis([("Students", len(best)), ("Attempts", len(found)),
+          ("Average of best scores", f"{sum(b['score'] for b in best) / len(best):.0f}%"),
+          ("Best score", f"{best[0]['score']:g}%")])
+    view = st.radio("View", [":material/leaderboard: Ranking", ":material/article: Answer sheets", ":material/query_stats: Question analysis"], horizontal=True,
                     label_visibility="collapsed", key="result_view")
-    if view.startswith("🏅"):
+    if view.startswith(":material/leaderboard:"):
         table = [{"Rank": b["rank"], "Roll No": b["roll_no"], "Student": b["name"], "Class": b["class_name"],
                   "Marks": b["marks"], "Total": b["total_marks"], "Percent": b["score"], "Grade": grade(b["score"]),
                   "Correct": b["correct"], "Wrong": b["wrong"], "Skipped": b["skipped"], "Time": clock(b["seconds"]),
                   "Attempts": b["tries"], "Submitted": when(b["submitted_at"])} for b in best]
         st.caption("Each student is ranked by the best attempt.")
         st.dataframe(pd.DataFrame(table), hide_index=True)
-        st.download_button("⬇️ Download Excel", xlsx_bytes({"Results": table}), file_name(quiz["title"]) + "_results.xlsx",
+        st.download_button(":material/download: Download Excel", xlsx_bytes({"Results": table}), file_name(quiz["title"]) + "_results.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    elif view.startswith("🔍"):
+    elif view.startswith(":material/query_stats:"):
         st.caption("Hardest questions first.")
         st.html(ur("مشکل سوالات سب سے پہلے"))
         st.html(report_html(question_report([json.loads(f["detail"]) for f in found])))
@@ -2258,10 +2340,12 @@ def admin_results(user):
             return
         chosen = st.selectbox("Attempt", list(ids), key=f"sheet_{who}", format_func=lambda i: ids.get(i, "?"))
         f = next((x for x in tries if x["id"] == chosen), tries[0])
-        kpis([("📝", "Marks", f"{num(f['marks'])} / {num(f['total_marks'])}", BLUE),
-              ("🏅", "Grade", grade(f["score"]), PURPLE), ("✅", "Correct", f["correct"], GREEN),
-              ("❌", "Wrong", f["wrong"], ORANGE)])
-        with st.popover("🗑️ Delete this attempt"):
+        kpis([("Marks", f"{num(f['marks'])} / {num(f['total_marks'])}"),
+              ("Grade", grade(f["score"])), ("Correct", f["correct"]),
+              ("Wrong", f["wrong"])])
+        st.download_button(":material/print: Download result card", result_card(f, f), file_name(f["name"]) + "_result_card.html",
+                           "text/html")
+        with st.popover(":material/delete: Delete this attempt"):
             confirm("Delete attempt", f"result_{f['id']}", delete_result, f["id"], quiz["id"])
         st.html(review_html(json.loads(f["detail"])))
 
@@ -2307,7 +2391,7 @@ def bars(items):
 
 
 def admin_analytics(user):
-    hero("Analytics 📊", "Classes, top students, papers and the questions to teach again.", "مکمل رپورٹ")
+    page_head("Analytics", "Classes, top students, papers and the questions to teach again.", "مکمل رپورٹ")
     own = "" if user["role"] == "admin" else " AND r.quiz_id IN (SELECT id FROM quizzes WHERE created_by=?)"
     args = () if user["role"] == "admin" else (user["id"],)
     left, right = st.columns(2)
@@ -2316,7 +2400,7 @@ def admin_analytics(user):
         found = rows("SELECT u.class_name, COUNT(DISTINCT u.id) AS people, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
                      "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own +
                      " GROUP BY u.class_name ORDER BY AVG(r.score) DESC", *args)
-        st.html(bars([(f["class_name"] or "No class", float(f["score"]), f"{f['people']} students, {f['n']} attempts")
+        st.html(bars([(f["class_name"] or "No class", float(f["score"]), f"{count(f['people'], 'student')}, {count(f['n'], 'attempt')}")
                       for f in found]))
     with right, st.container(border=True, key="card_students"):
         st.subheader("Top students")
@@ -2324,7 +2408,7 @@ def admin_analytics(user):
                      "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own +
                      " GROUP BY u.id, u.name, u.roll_no, u.class_name ORDER BY AVG(r.score) DESC, COUNT(*) DESC LIMIT 10", *args)
         st.html(bars([(f"{i}. {f['name']}", float(f["score"]),
-                       ", ".join(filter(None, [f["roll_no"], f["class_name"], f"{f['n']} attempts"])))
+                       ", ".join(filter(None, [f["roll_no"], f["class_name"], count(f["n"], "attempt")])))
                       for i, f in enumerate(found, 1)]))
     st.subheader("Papers")
     found = rows("SELECT r.quiz_title, r.test_type, COUNT(*) AS n, AVG(r.score) AS score, MAX(r.score) AS best, "
@@ -2353,7 +2437,7 @@ def admin_analytics(user):
         if st.button("Prepare Excel file", key="make_year"):
             st.session_state.year_file = (year, year_record(user, year))
         if st.session_state.get("year_file", (0,))[0] == year:
-            st.download_button("⬇️ Download yearly record", st.session_state.year_file[1], f"Qwizly_record_{year}.xlsx",
+            st.download_button(":material/download: Download yearly record", st.session_state.year_file[1], f"Qwizly_record_{year}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="get_year")
 
 
@@ -2449,7 +2533,7 @@ def add_student_form():
         class_name = a.text_input("Class", max_chars=60, placeholder="For example: 10th-A", key=f"sc_{ver}")
         email = b.text_input("Email (optional)", max_chars=200, key=f"se_{ver}")
         password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{ver}")
-        sent = st.form_submit_button("➕ Add student", type="primary", width="stretch")
+        sent = st.form_submit_button(":material/add: Add student", type="primary", width="stretch")
     if sent:
         _, error = sign_up(name, email, password, class_name, roll)
         if error:
@@ -2466,7 +2550,7 @@ def import_form():
              "If a password is empty, a random one is made and you can download it here.")
     sample = [{"roll_no": "STU-201", "name": "Student One", "class_name": "10th-A", "password": "", "email": ""},
               {"roll_no": "STU-202", "name": "Student Two", "class_name": "10th-A", "password": "", "email": ""}]
-    st.download_button("⬇️ Download template", xlsx_bytes({"Students": sample}), "students_template.xlsx", XLSX)
+    st.download_button(":material/download: Download template", xlsx_bytes({"Students": sample}), "students_template.xlsx", XLSX)
     ver = ss.get("list_no", 0)
     upload = st.file_uploader("Student list", type=["xlsx", "csv"], key=f"list_{ver}")
     if upload:
@@ -2486,7 +2570,7 @@ def import_form():
         if problems:
             st.warning("\n".join(f"- {md(p)}" for p in problems[:15]))
         if added:
-            st.download_button("⬇️ Download login list (Roll No and password)", xlsx_bytes({"Logins": added}),
+            st.download_button(":material/download: Download login list (Roll No and password)", xlsx_bytes({"Logins": added}),
                                "student_logins.xlsx", XLSX, key="logins")
             st.caption("Download it now. Passwords cannot be seen again later.")
 
@@ -2526,19 +2610,19 @@ def edit_user_form(u):
 
 
 def admin_users(user):
-    hero("Users 👥", "Add students, import a class list, make teachers and manage accounts.",
+    page_head("Users", "Add students, import a class list, make teachers and manage accounts.",
          "طلباء کے اکاؤنٹس بنائیں، ترمیم کریں یا حذف کریں")
-    view = st.radio("Users", ["👥 All users", "➕ Add student", "📥 Import class list", "🔄 Weekly reset"], horizontal=True,
+    view = st.radio("Users", [":material/group: All users", ":material/add: Add student", ":material/upload: Import class list", ":material/restart_alt: Weekly reset"], horizontal=True,
                     label_visibility="collapsed", key="users_view")
-    if view.startswith("➕"):
+    if view.startswith(":material/add:"):
         add_student_form()
         return
-    if view.startswith("📥"):
+    if view.startswith(":material/upload:"):
         with st.container(border=True, key="card_import"):
             import_form()
         return
     st.session_state.pop("import_report", None)  # holds passwords, so it goes when the page is left
-    if view.startswith("🔄"):
+    if view.startswith(":material/restart_alt:"):
         st.write("The weekly board restarts by itself every Monday. Use this to restart it now.")
         confirm("Reset weekly leaderboard", "weekly", reset_weekly)
         return
@@ -2567,8 +2651,8 @@ def admin_users(user):
         return
     u = people[picked]
     s = user_stats(picked)
-    kpis([("⭐", "Total XP", f"{s['xp']:,}", BLUE), ("📝", "Attempts", s["taken"], PURPLE),
-          ("🎯", "Accuracy", f"{s['accuracy']}%", GREEN)])
+    kpis([("Total XP", f"{s['xp']:,}"), ("Attempts", s["taken"]),
+          ("Accuracy", f"{s['accuracy']}%")])
     history = rows("SELECT quiz_title, marks, total_marks, score, xp, submitted_at FROM results WHERE user_id=? "
                    "ORDER BY submitted_at DESC LIMIT 200", picked)
     if history:
@@ -2584,39 +2668,67 @@ def admin_users(user):
     with st.container(key="tabs_user"):
         a, b, c = st.columns(3)
         a.button("Save role", disabled=new_role == u["role"], width="stretch", on_click=set_role, args=(picked, new_role))
-        b.button("✅ Unblock user" if u["banned"] else "⛔ Block user", width="stretch", on_click=toggle_ban, key="block_user",
+        b.button(":material/check_circle: Unblock user" if u["banned"] else ":material/block: Block user", width="stretch", on_click=toggle_ban, key="block_user",
                  args=(picked, 0 if u["banned"] else 1))
-        with c.popover("🗑️ Delete user", width="stretch"):
+        with c.popover(":material/delete: Delete user", width="stretch"):
             st.write("This also deletes all results of this user.")
             confirm("Delete user", f"user_{picked}", delete_user, picked, user["id"])
 
 
+def admin_school(user):
+    page_head("School", "Your school's name and logo appear on the login page, in the header and on result cards.")
+    school = school_info(secret("DATABASE_URL"))
+    with st.form("school"):
+        name = st.text_input("School name", school.get("school_name", ""), max_chars=80, placeholder="For example: City Public School")
+        line = st.text_input("Address or motto (optional)", school.get("school_line", ""), max_chars=120)
+        if school.get("school_logo"):
+            st.html(f'<img src="{esc(school["school_logo"])}" alt="Current logo" style="height:64px">')
+        upload = st.file_uploader("School logo (PNG, JPG or WebP, under 200 KB)", type=["png", "jpg", "jpeg", "webp"])
+        drop = st.checkbox("Remove the logo") if school.get("school_logo") else False
+        sent = st.form_submit_button("Save", type="primary", width="stretch")
+    if not sent:
+        return
+    image, error = icon_data(upload) if upload else ("" if drop else school.get("school_logo", ""), None)
+    if error:
+        st.error(error.replace("Icon", "Logo"))
+        return
+    with tx() as run:
+        for k, v in (("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image)):
+            run("INSERT INTO settings(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v)
+    school_info.clear()
+    flash("School details saved.")
+    st.rerun()
+
+
 def admin_panel(user):
     boss = user["role"] == "admin"
-    pages = {"dash": ("🏠 Dashboard", admin_dashboard), "create": ("✨ Create Paper", admin_create),
-             "papers": ("📝 Papers", admin_papers), "questions": ("❓ Questions", admin_questions),
-             "results": ("📈 Results", admin_results), "analytics": ("📊 Analytics", admin_analytics)}
+    pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create Paper", admin_create),
+             "papers": (":material/description: Papers", admin_papers), "questions": (":material/quiz: Questions", admin_questions),
+             "results": (":material/bar_chart: Results", admin_results), "analytics": (":material/insights: Analytics", admin_analytics)}
     if boss:
-        pages["cats"] = ("🗂️ Categories", admin_categories)
-        pages["users"] = ("👥 Users", admin_users)
+        pages["cats"] = (":material/folder: Categories", admin_categories)
+        pages["users"] = (":material/group: Users", admin_users)
+        pages["school"] = (":material/settings: School", admin_school)
     page = st.session_state.get("apage", "dash")
     page = page if page in pages else "dash"
     if page != "users":
         st.session_state.pop("import_report", None)
-    st.html(f'<div class="q-top">{logo(44)} Qwizly {"Admin" if boss else "Teacher"}</div>')
-    with st.container(key="tabs_admin"):
+    with st.container(key="row_head"):
+        a, b = st.columns([5, 2])
+        with a:
+            brand_bar("Admin" if boss else "Teacher")
+        with b.popover(f":material/account_circle: {md(user['name'].split()[0])}", width="stretch"):
+            st.button(":material/smartphone: Student view", width="stretch",
+                      on_click=lambda: st.session_state.update(student_view=True, page="home"))
+            st.button(":material/logout: Log out", width="stretch", on_click=log_out)
+    with st.container(key="nav_admin"):
         for col, (name, (label, _)) in zip(st.columns(len(pages)), pages.items()):
-            col.button(label, key=f"anav_{name}", width="stretch", type="primary" if name == page else "secondary",
+            col.button(label, key=f"anav_{name}", width="stretch", type="primary" if name == page else "tertiary",
                        on_click=to, args=(name,))
     if boss and not secret("DATABASE_URL"):
         st.warning("Data is saved in a temporary file. On Streamlit Cloud it is lost when the app restarts. "
                    "Add DATABASE_URL in the app secrets before real students join.")
     pages[page][1](user)
-    st.divider()
-    with st.container(key="row_top"):
-        a, b = st.columns(2)
-        a.button("📱 Student view", width="stretch", on_click=lambda: st.session_state.update(student_view=True, page="home"))
-        b.button("Log out", width="stretch", on_click=log_out)
 
 
 # ------------------------------------------------------------------ start
@@ -2656,4 +2768,5 @@ def main():
 
 
 main()
+
 
