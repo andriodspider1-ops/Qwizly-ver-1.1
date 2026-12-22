@@ -26,6 +26,7 @@ Never put these in GitHub.
     server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 """
 import base64
+import gzip
 import hashlib
 import hmac
 import html
@@ -2982,6 +2983,108 @@ def admin_school(user):
     st.rerun()
 
 
+# ---- backup
+BACKUP_TABLES = ["users", "profiles", "categories", "quizzes", "questions", "results", "settings"]
+
+
+def table_columns(run, table):
+    return [c[0] for c in run(f"SELECT * FROM {table} LIMIT 0").description]
+
+
+def make_backup():
+    """Everything except running quizzes and login sessions, as one compressed file."""
+    with tx() as run:
+        data = {t: dicts(run(f"SELECT * FROM {t}")) for t in BACKUP_TABLES}
+    return gzip.compress(json.dumps({"app": "qwizly", "made": now(), "tables": data}, ensure_ascii=False).encode())
+
+
+def read_backup(data):
+    """Returns (backup, error)."""
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
+            text = f.read(300_000_001)
+        backup = json.loads(text) if len(text) <= 300_000_000 else None
+        tables = backup["tables"]
+        good = backup["app"] == "qwizly" and set(BACKUP_TABLES) <= set(tables) and all(
+            isinstance(v, (str, int, float)) for t in BACKUP_TABLES for row in tables[t] for v in row.values())
+    except Exception:
+        good = False
+    return (backup, None) if good else (None, "This is not a Qwizly backup file, or the file is damaged.")
+
+
+def restore_backup(backup, admin):
+    """Replace all data with the backup, all or nothing. Returns the id this admin has afterwards."""
+    with tx() as run:
+        me = dicts(run("SELECT * FROM users WHERE id=?", admin["id"]))[0]
+        for table in BACKUP_TABLES + ["attempts", "tokens", "otps"]:
+            run(f"DELETE FROM {table}")
+        for table in BACKUP_TABLES:
+            known = table_columns(run, table)
+            groups = {}
+            for row in backup["tables"][table]:
+                groups.setdefault(tuple(c for c in known if c in row), []).append(row)
+            for columns, found in groups.items():
+                for i in range(0, len(found), 100):
+                    part = found[i:i + 100]
+                    marks = ",".join("(" + ",".join("?" * len(columns)) + ")" for _ in part)
+                    run(f"INSERT INTO {table}({', '.join(columns)}) VALUES{marks}", *(row[c] for row in part for c in columns))
+        # the admin doing this must never be locked out: same email keeps today's password
+        same = run("SELECT id FROM users WHERE email=?", me["email"]).fetchone()
+        if same:
+            run("UPDATE users SET role='admin', banned=0, pw=?, fails=0, locked_until=0 WHERE id=?", me["pw"], same[0])
+            return same[0]
+        if run("SELECT id FROM users WHERE LOWER(roll_no)=? AND roll_no<>''", me["roll_no"].lower()).fetchone():
+            me["roll_no"] = ""
+        me["id"] = new_id()
+        run(f"INSERT INTO users({', '.join(me)}) VALUES({','.join('?' * len(me))})", *me.values())
+        return me["id"]
+
+
+def admin_backup(user):
+    ss = st.session_state
+    page_head("Backup", "Save all data in one file, or bring it back from a file.")
+    count_of = {t: one(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in ("users", "quizzes", "questions", "results")}
+    kpis([("Users", count_of["users"]), ("Papers", count_of["quizzes"]), ("Questions", count_of["questions"]),
+          ("Results", count_of["results"])])
+    st.caption("Now saving to: " + ("your permanent database." if secret("DATABASE_URL") else "a temporary file, which can be lost."))
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="card_backup"):
+        st.subheader("1. Download a backup")
+        st.write("It holds users, papers, questions, results, photos and school details. Keep it private.")
+        if st.button("Prepare backup", key="make_backup", type="primary", width="stretch"):
+            ss.backup_file = (datetime.now(TZ).strftime("%Y-%m-%d_%H-%M"), make_backup())
+        if ss.get("backup_file"):
+            stamp, data = ss.backup_file
+            st.download_button(f":material/download: Download backup ({max(1, len(data) // 1024)} KB)", data,
+                               f"qwizly_backup_{stamp}.qwizly", "application/octet-stream", width="stretch", key="get_backup")
+    with right, st.container(border=True, key="card_restore"):
+        st.subheader("2. Restore a backup")
+        st.write("Everything in the app now is replaced by the backup. Do this when no student is taking a quiz.")
+        upload = st.file_uploader("Backup file (.qwizly)", type=["qwizly"], key=f"restore_{ss.get('restore_no', 0)}")
+        if upload:
+            backup, error = read_backup(upload.getvalue())
+            if error:
+                st.error(error)
+                return
+            t = backup["tables"]
+            st.info(f"Backup of {when(backup['made'])}: {count(len(t['users']), 'user')}, {count(len(t['quizzes']), 'paper')}, "
+                    f"{count(len(t['questions']), 'question')}, {count(len(t['results']), 'result')}.")
+            sure = st.checkbox("Yes, replace everything with this backup", key="sure_restore")
+            if st.button("Restore backup", key="do_restore", type="primary", width="stretch", disabled=not sure):
+                try:
+                    with st.spinner("Restoring..."):
+                        ss.uid = restore_backup(backup, user)
+                except Exception as problem:
+                    print("Qwizly restore failed:", type(problem).__name__, problem)
+                    st.error("The restore did not work, so nothing was changed. Please try again.")
+                    return
+                school_info.clear()
+                ss.restore_no = ss.get("restore_no", 0) + 1
+                ss.pop("backup_file", None)
+                flash("Backup restored.")
+                st.rerun()
+
+
 def admin_panel(user):
     boss = user["role"] == "admin"
     pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create Paper", admin_create),
@@ -2991,10 +3094,13 @@ def admin_panel(user):
         pages["cats"] = (":material/folder: Categories", admin_categories)
         pages["users"] = (":material/group: Users", admin_users)
         pages["school"] = (":material/settings: School", admin_school)
+        pages["backup"] = (":material/backup: Backup", admin_backup)
     page = st.session_state.get("apage", "dash")
     page = page if page in pages else "dash"
     if page != "users":
         st.session_state.pop("import_report", None)
+    if page != "backup":
+        st.session_state.pop("backup_file", None)
     with st.container(key="row_head"):
         a, b = st.columns([5, 2])
         with a:
@@ -3009,7 +3115,7 @@ def admin_panel(user):
                        on_click=to, args=(name,))
     if boss and not secret("DATABASE_URL"):
         st.warning("Data is saved in a temporary file. On Streamlit Cloud it is lost when the app restarts. "
-                   "Add DATABASE_URL in the app secrets before real students join.")
+                   "Download a backup in the Backup tab, then add DATABASE_URL in the app secrets.")
     pages[page][1](user)
 
 
