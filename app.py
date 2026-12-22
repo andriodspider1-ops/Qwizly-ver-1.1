@@ -26,7 +26,6 @@ Never put these in GitHub.
     server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 """
 import base64
-import gzip
 import hashlib
 import hmac
 import html
@@ -158,6 +157,7 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS profiles(user_id TEXT PRIMARY KEY, photo TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS ix_questions_quiz ON questions(quiz_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_user ON results(user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_results_quiz ON results(quiz_id, user_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_time ON results(submitted_at)",
 ]
 
@@ -390,13 +390,17 @@ def init_db(url, admin_email, admin_password, tables):
         email = admin_email.strip().lower()
         if email and admin_password:
             found = dicts(run("SELECT id, role FROM users WHERE email=?", email))
+            seen = next(iter(dicts(run("SELECT v FROM settings WHERE k='admin_secret'"))), None)
             if not found:
                 run("INSERT INTO users(id, name, email, role, pw, verified, created_at) VALUES(?,?,?,?,?,1,?)",
                     new_id(), "Admin", email, "admin", hash_pw(admin_password), now())
-            elif found[0]["role"] != "admin":
+            elif found[0]["role"] != "admin" or not (seen and check_pw(admin_password, seen["v"])):
                 run("UPDATE users SET role='admin', pw=?, verified=1, banned=0 WHERE id=?",
                     hash_pw(admin_password), found[0]["id"])
                 run("DELETE FROM tokens WHERE user_id=?", found[0]["id"])
+            if not (seen and check_pw(admin_password, seen["v"])):
+                run("INSERT INTO settings(k, v) VALUES('admin_secret', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                    hash_pw(admin_password))
     return True
 
 
@@ -671,7 +675,7 @@ def start_attempt(uid, quiz_id):
 def save_answer(uid, attempt_id, index, choice):
     a = open_attempt(uid)
     if a and a["id"] == attempt_id and now() < a["deadline"]:
-        a["answers"][index] = choice
+        a["answers"][index] = None if a["answers"][index] == choice else choice  # tap again to clear
         execute("UPDATE attempts SET answers=? WHERE id=?", json.dumps(a["answers"]), attempt_id)
 
 
@@ -687,7 +691,8 @@ def finish_attempt(uid):
     total_marks = total * a["marks"]
     marks = max(0, correct * a["marks"] - wrong * a["minus"])
     score = round(marks / total_marks * 100, 1)
-    seconds = min(now(), a["deadline"]) - a["started_at"]
+    ended = min(now(), a["deadline"])
+    seconds = ended - a["started_at"]
     with tx() as run:
         # deleting the attempt is the guard: a double click finds nothing left to grade
         if run("DELETE FROM attempts WHERE id=?", a["id"]).rowcount != 1:
@@ -703,7 +708,7 @@ def finish_attempt(uid):
                 notes.append(f"perfect score +{XP_PERFECT} XP")
         else:
             notes.append("Retake: quiz XP counts on the first try only")
-        d = today()
+        d = datetime.fromtimestamp(ended, TZ).date()
         if correct and user["last_day"] != str(d):
             going = user["last_day"] == str(d - timedelta(days=1))
             streak = user["streak"] + 1 if going else 1
@@ -715,8 +720,14 @@ def finish_attempt(uid):
         run("INSERT INTO results(id, user_id, quiz_id, quiz_title, category_id, score, correct, wrong, skipped, seconds,"
             " xp, xp_note, detail, submitted_at, marks, total_marks, test_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
             a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, ", ".join(notes),
-            json.dumps(detail), now(), round(marks, 2), total_marks, a["test_type"])
+            json.dumps(detail), ended, round(marks, 2), total_marks, a["test_type"])
     return a["id"]
+
+
+def finish_expired():
+    """Grade every attempt whose time is over, also when the student never came back."""
+    for x in rows("SELECT user_id FROM attempts WHERE deadline<=?", now()):
+        finish_attempt(x["user_id"])
 
 
 def user_stats(uid):
@@ -864,6 +875,9 @@ def parse_paper(text):
     # "d) Rome  Ans: B" -> put the answer on its own line
     text = re.sub(r"(?i)(?<=\S)(?<!correct)(?<!right)(?<!\bthe)[ (\[]+(?=(?:correct\s+)?(?:answer|ans)\s*[:.=\-]+\s*\S)", "\n", text)
     text = re.sub(r"(?m)^(\s*[A-E])\s?[-–]\s*(?=\S)", r"\1) ", text)  # "A- Lahore"
+    text = re.sub(r"(?m)^(\s*[(\[]?)([ابجدہ])(\s?[).\]:])", lambda m: m[1] + "abcde"["ابجدہ".index(m[2])] + m[3], text)
+    text = re.sub(r"(?m)^\s*(?:درست\s+)?جواب\s*[:.\-=]*\s*[(\[]?([ابجدہ])[)\].]?\s*$",
+                  lambda m: "Answer: " + "ABCDE"["ابجدہ".index(m[1])], text)
     lines = [ln.strip() for ln in text.split("\n")]
     numbered = sum(bool(NUMBER.match(ln)) for ln in lines) >= 2
     items, key, cur, blank, in_key = [], [], None, True, False
@@ -1038,6 +1052,8 @@ def read_paper(name, data):
     except Exception as error:
         print("Qwizly could not read a paper:", type(error).__name__, error)
         return [], "This file could not be read. Try saving it again as .docx, or paste the text."
+    if len(found) >= MAX_ROWS:
+        return [], f"This file has {MAX_ROWS} questions or more. Please split it into smaller files."
     return (found, None) if found else ([], "No MCQs were found. Please check the format shown below.")
 
 
@@ -1793,7 +1809,10 @@ def result_page(user):
     st.link_button(":material/share: Share Score on WhatsApp", "https://wa.me/?text=" + quote(text), width="stretch")
     st.download_button(":material/print: Download result card", result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
                        "text/html", width="stretch")
-    st.button("Review Answers", type="primary", width="stretch", on_click=go, args=("review",))
+    if review_open(user, r):
+        st.button("Review Answers", type="primary", width="stretch", on_click=go, args=("review",))
+    else:
+        st.info("You can review the answers after your last attempt, or when the paper closes.")
     if quiz and quiz["group"] == "open":
         st.button("Retake Quiz", width="stretch", on_click=play, args=(user["id"], r["quiz_id"]))
     st.button("Go to Home", width="stretch", on_click=go, args=("home",))
@@ -1842,9 +1861,15 @@ def review_html(detail):
     return "".join(out)
 
 
+def review_open(user, r):
+    """Correct answers stay hidden while a paper with limited attempts can still be retaken."""
+    quiz = next((q for q in live_quizzes(user["id"]) if q["id"] == r["quiz_id"]), None)
+    return not (quiz and quiz["max_attempts"] and quiz["group"] == "open")
+
+
 def review_page(user):
     r = one("SELECT * FROM results WHERE id=? AND user_id=?", st.session_state.get("result_id", ""), user["id"])
-    if not r:
+    if not r or not review_open(user, r):
         go("home")
         st.rerun()
     banner("Review Answers", ur("غلط جوابات دیکھیں"), person="Teacher")
@@ -2265,7 +2290,8 @@ def get_questions(key):
             if ss.get(store, {}).get("mark") != sha(text):
                 found = parse_paper(text)
                 ss[store] = {"mark": sha(text), "rows": found,
-                             "error": None if found else "No MCQs were found. Please check the format shown below."}
+                             "error": f"This text has {MAX_ROWS} questions or more. Please paste it in smaller parts."
+                             if len(found) >= MAX_ROWS else None if found else "No MCQs were found. Please check the format shown below."}
         else:
             ss.pop(store, None)
     with st.expander("How should the paper look?"):
@@ -2386,10 +2412,11 @@ def admin_papers(user):
                     count(q["max_attempts"], "attempt") + " each" if q["max_attempts"] else "no attempt limit"]
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
+            main_facts = [q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
+                          f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"]
             st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
                     f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
-                    f'<div class="q-meta">{facts_html([q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
-                                                       f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"])}</div>'
+                    f'<div class="q-meta">{facts_html(main_facts)}</div>'
                     f'<div class="q-meta">{facts_html(more)}</div></div></div>')
             with st.container(key=f"tabs_quiz_{q['id']}"):
                 w, x, y, z = st.columns(4)
@@ -2983,108 +3010,6 @@ def admin_school(user):
     st.rerun()
 
 
-# ---- backup
-BACKUP_TABLES = ["users", "profiles", "categories", "quizzes", "questions", "results", "settings"]
-
-
-def table_columns(run, table):
-    return [c[0] for c in run(f"SELECT * FROM {table} LIMIT 0").description]
-
-
-def make_backup():
-    """Everything except running quizzes and login sessions, as one compressed file."""
-    with tx() as run:
-        data = {t: dicts(run(f"SELECT * FROM {t}")) for t in BACKUP_TABLES}
-    return gzip.compress(json.dumps({"app": "qwizly", "made": now(), "tables": data}, ensure_ascii=False).encode())
-
-
-def read_backup(data):
-    """Returns (backup, error)."""
-    try:
-        with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
-            text = f.read(300_000_001)
-        backup = json.loads(text) if len(text) <= 300_000_000 else None
-        tables = backup["tables"]
-        good = backup["app"] == "qwizly" and set(BACKUP_TABLES) <= set(tables) and all(
-            isinstance(v, (str, int, float)) for t in BACKUP_TABLES for row in tables[t] for v in row.values())
-    except Exception:
-        good = False
-    return (backup, None) if good else (None, "This is not a Qwizly backup file, or the file is damaged.")
-
-
-def restore_backup(backup, admin):
-    """Replace all data with the backup, all or nothing. Returns the id this admin has afterwards."""
-    with tx() as run:
-        me = dicts(run("SELECT * FROM users WHERE id=?", admin["id"]))[0]
-        for table in BACKUP_TABLES + ["attempts", "tokens", "otps"]:
-            run(f"DELETE FROM {table}")
-        for table in BACKUP_TABLES:
-            known = table_columns(run, table)
-            groups = {}
-            for row in backup["tables"][table]:
-                groups.setdefault(tuple(c for c in known if c in row), []).append(row)
-            for columns, found in groups.items():
-                for i in range(0, len(found), 100):
-                    part = found[i:i + 100]
-                    marks = ",".join("(" + ",".join("?" * len(columns)) + ")" for _ in part)
-                    run(f"INSERT INTO {table}({', '.join(columns)}) VALUES{marks}", *(row[c] for row in part for c in columns))
-        # the admin doing this must never be locked out: same email keeps today's password
-        same = run("SELECT id FROM users WHERE email=?", me["email"]).fetchone()
-        if same:
-            run("UPDATE users SET role='admin', banned=0, pw=?, fails=0, locked_until=0 WHERE id=?", me["pw"], same[0])
-            return same[0]
-        if run("SELECT id FROM users WHERE LOWER(roll_no)=? AND roll_no<>''", me["roll_no"].lower()).fetchone():
-            me["roll_no"] = ""
-        me["id"] = new_id()
-        run(f"INSERT INTO users({', '.join(me)}) VALUES({','.join('?' * len(me))})", *me.values())
-        return me["id"]
-
-
-def admin_backup(user):
-    ss = st.session_state
-    page_head("Backup", "Save all data in one file, or bring it back from a file.")
-    count_of = {t: one(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in ("users", "quizzes", "questions", "results")}
-    kpis([("Users", count_of["users"]), ("Papers", count_of["quizzes"]), ("Questions", count_of["questions"]),
-          ("Results", count_of["results"])])
-    st.caption("Now saving to: " + ("your permanent database." if secret("DATABASE_URL") else "a temporary file, which can be lost."))
-    left, right = st.columns(2)
-    with left, st.container(border=True, key="card_backup"):
-        st.subheader("1. Download a backup")
-        st.write("It holds users, papers, questions, results, photos and school details. Keep it private.")
-        if st.button("Prepare backup", key="make_backup", type="primary", width="stretch"):
-            ss.backup_file = (datetime.now(TZ).strftime("%Y-%m-%d_%H-%M"), make_backup())
-        if ss.get("backup_file"):
-            stamp, data = ss.backup_file
-            st.download_button(f":material/download: Download backup ({max(1, len(data) // 1024)} KB)", data,
-                               f"qwizly_backup_{stamp}.qwizly", "application/octet-stream", width="stretch", key="get_backup")
-    with right, st.container(border=True, key="card_restore"):
-        st.subheader("2. Restore a backup")
-        st.write("Everything in the app now is replaced by the backup. Do this when no student is taking a quiz.")
-        upload = st.file_uploader("Backup file (.qwizly)", type=["qwizly"], key=f"restore_{ss.get('restore_no', 0)}")
-        if upload:
-            backup, error = read_backup(upload.getvalue())
-            if error:
-                st.error(error)
-                return
-            t = backup["tables"]
-            st.info(f"Backup of {when(backup['made'])}: {count(len(t['users']), 'user')}, {count(len(t['quizzes']), 'paper')}, "
-                    f"{count(len(t['questions']), 'question')}, {count(len(t['results']), 'result')}.")
-            sure = st.checkbox("Yes, replace everything with this backup", key="sure_restore")
-            if st.button("Restore backup", key="do_restore", type="primary", width="stretch", disabled=not sure):
-                try:
-                    with st.spinner("Restoring..."):
-                        ss.uid = restore_backup(backup, user)
-                except Exception as problem:
-                    print("Qwizly restore failed:", type(problem).__name__, problem)
-                    st.error("The restore did not work, so nothing was changed. Please try again.")
-                    return
-                school_info.clear()
-                ss.restore_no = ss.get("restore_no", 0) + 1
-                ss.pop("backup_file", None)
-                flash("Backup restored.")
-                st.rerun()
-
-
 def admin_panel(user):
     boss = user["role"] == "admin"
     pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create Paper", admin_create),
@@ -3094,13 +3019,10 @@ def admin_panel(user):
         pages["cats"] = (":material/folder: Categories", admin_categories)
         pages["users"] = (":material/group: Users", admin_users)
         pages["school"] = (":material/settings: School", admin_school)
-        pages["backup"] = (":material/backup: Backup", admin_backup)
     page = st.session_state.get("apage", "dash")
     page = page if page in pages else "dash"
     if page != "users":
         st.session_state.pop("import_report", None)
-    if page != "backup":
-        st.session_state.pop("backup_file", None)
     with st.container(key="row_head"):
         a, b = st.columns([5, 2])
         with a:
@@ -3115,7 +3037,8 @@ def admin_panel(user):
                        on_click=to, args=(name,))
     if boss and not secret("DATABASE_URL"):
         st.warning("Data is saved in a temporary file. On Streamlit Cloud it is lost when the app restarts. "
-                   "Download a backup in the Backup tab, then add DATABASE_URL in the app secrets.")
+                   "Add DATABASE_URL in the app secrets before real students join.")
+    finish_expired()
     pages[page][1](user)
 
 
