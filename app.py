@@ -1262,71 +1262,82 @@ def brand_bar(role=""):
     st.html(f'<div class="q-top">{logo(36)}<div>Qwizly{f"<span>{role}</span>" if role else ""}</div>{school_line()}</div>')
 
 
-# ---- people of the login page and page headers (drawn for Qwizly, 160 x 200)
-def draw_person(skin, back, clothes, hair_back="", hair_front="", extra="", behind=""):
+# ---- kids in costumes for the login page and page headers (drawn for Qwizly, 160 x 200)
+def draw_kid(skin, back, clothes, hair_back="", hair_front="", extra="", behind=""):
     dark = "#1B1B3A"
+    eyes = "".join(f'<circle cx="{x}" cy="96" r="4.6" fill="{dark}"/><circle cx="{x + 1.6}" cy="94.2" r="1.6" fill="#fff"/>' for x in (67, 93))
     return (f'<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="160" height="200" fill="{back}"/>'
-            f'{behind}{hair_back}<path d="M69 108h22v34a11 11 0 0 1-22 0z" fill="{skin}"/><path d="M69 118q11 10 22 0v8q-11 9-22 0z" fill="#000" opacity=".12"/>'
-            f'{clothes}<ellipse cx="80" cy="86" rx="26" ry="31" fill="{skin}"/><circle cx="54" cy="88" r="5" fill="{skin}"/>'
-            f'<circle cx="106" cy="88" r="5" fill="{skin}"/><circle cx="70" cy="87" r="2.8" fill="{dark}"/><circle cx="90" cy="87" r="2.8" fill="{dark}"/>'
-            f'<path d="M64 79q6-4 11 0M85 79q5-4 11 0" fill="none" stroke="{dark}" stroke-width="2.2" stroke-linecap="round"/>'
-            f'<path d="M80 89v7q-3 1-3 0" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="2" stroke-linecap="round"/>'
-            f'<path d="M71 102q9 9 18 0z" fill="#fff" stroke="{dark}" stroke-width="1.6" stroke-linejoin="round"/>{hair_front}{extra}</svg>')
+            f'{behind}{hair_back}<path d="M71 116h18v22a9 9 0 0 1-18 0z" fill="{skin}"/><path d="M71 122q9 7 18 0v6q-9 7-18 0z" fill="#000" opacity=".12"/>'
+            f'{clothes}<circle cx="46" cy="96" r="6" fill="{skin}"/><circle cx="114" cy="96" r="6" fill="{skin}"/>'
+            f'<path d="M46 88c0-22 14-34 34-34s34 12 34 34c0 24-16 37-34 37S46 112 46 88z" fill="{skin}"/>{eyes}'
+            f'<path d="M61 86q6-4 11-1M88 85q5-3 11 1" fill="none" stroke="{dark}" stroke-width="2.2" stroke-linecap="round"/>'
+            f'<ellipse cx="57" cy="106" rx="6" ry="4" fill="#F87171" opacity=".4"/><ellipse cx="103" cy="106" rx="6" ry="4" fill="#F87171" opacity=".4"/>'
+            f'<path d="M78 102q2 2 4 0" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>'
+            f'<path d="M69 108q11 13 22 0z" fill="#7F1D1D" stroke="{dark}" stroke-width="1.6" stroke-linejoin="round"/>'
+            f'<path d="M74 108.6h12v3.6H74z" fill="#fff"/>{hair_front}{extra}</svg>')
 
 
-BODY = '<path d="M14 200c0-44 22-58 52-62q14 12 28 0c30 4 52 18 52 62z" fill="{}"/>'
-SHORT_HAIR = '<path d="M53 84c-4-34 12-42 30-42 20 0 28 16 24 42-3-12-8-18-14-20-12 4-28 2-34-2-3 6-5 12-6 22z" fill="#231F2E"/>'
-GLASSES = ('<g fill="#fff" fill-opacity=".25" stroke="#1B1B3A" stroke-width="2.4"><circle cx="69" cy="88" r="9"/><circle cx="91" cy="88" r="9"/>'
-           '<path d="M78 88h4"/></g>')
-COAT = (BODY.format("#FFFFFF") + '<path d="M66 138l14 30 14-30q-14 10-28 0z" fill="{}"/><path d="M66 138l-10 12 22 34M94 138l10 12-22 34" fill="none" '
-        'stroke="#C9CBDD" stroke-width="2.5" stroke-linejoin="round"/>')
-SCARF_BACK = '<path d="M46 92c0-38 14-54 34-54s34 16 34 54c0 24 4 42 10 54H36c6-12 10-30 10-54z" fill="{}"/>'
-SCARF_FRONT = ('<path d="M50 96c-4-40 12-56 30-56s34 16 30 56c-1-26-12-38-30-38S51 70 50 96z" fill="{0}"/>'
-               '<path d="M50 94c4 20 16 27 30 27s26-7 30-27c4 24 2 40-8 50-14 10-32 10-44 0-10-10-12-26-8-50z" fill="{0}"/>'
-               '<path d="M58 128q22 16 46 2" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2.5"/>')
+KID_BODY = '<path d="M26 200c0-40 16-57 43-64q11 9 22 0c27 7 43 24 43 64z" fill="{}"/>'
+KID_COAT = (KID_BODY.format("#FFFFFF") + '<path d="M69 136l11 24 11-24q-11 9-22 0z" fill="{}"/><path d="M69 136l-9 12 20 32M91 136l9 12-20 32v20" fill="none" '
+            'stroke="#C9CBDD" stroke-width="2.6" stroke-linejoin="round"/><path d="M46 200v-26M114 200v-26" stroke="#C9CBDD" stroke-width="2.6" stroke-linecap="round"/>')
+BOY_HAIR = '<path d="M44 90c-4-28 12-44 36-44s40 14 36 44c-2-10-6-16-12-20-4 3-10 4-15 2-3 3-9 4-13 1-6 3-12 3-17 0-8 3-12 8-15 17z" fill="{}"/>'
+BIG_GLASSES = ('<g fill="#fff" fill-opacity=".22" stroke="{}" stroke-width="3"><circle cx="66" cy="95" r="10.5"/><circle cx="94" cy="95" r="10.5"/>'
+               '<path d="M76.500 94q3.500-2 7 0" fill="none"/></g>')
 PEOPLE = {
-    "Student": draw_person(
-        "#D9A27A", "#C7D2FE", BODY.format("#4F46E5") + '<path d="M66 138l14 12 14-12-6-3q-8 5-16 0z" fill="#fff"/>'
-        '<path d="M42 146l6 54M118 146l-6 54" stroke="#F97316" stroke-width="11"/>', "", SHORT_HAIR,
-        '<path d="M52 172q15-8 28 0 13-8 28 0v28H52z" fill="#fff" stroke="#1B1B3A" stroke-width="2.2"/><path d="M80 172v28" stroke="#1B1B3A" '
-        'stroke-width="2.2"/><path d="M59 180q8-3 14 0M59 188q8-3 14 0M87 180q8-3 14 0M87 188q8-3 14 0" fill="none" stroke="#A5B4FC" stroke-width="2.2"/>'),
-    "Scientist": draw_person(
-        "#E3B18C", "#BAE6FD", COAT.format("#7C3AED"), SCARF_BACK.format("#7C3AED"), SCARF_FRONT.format("#7C3AED"),
-        GLASSES + '<path d="M118 142h16M122 142v18l-14 28a6 6 0 0 0 5 9h26a6 6 0 0 0 5-9l-14-28v-18" fill="#fff" fill-opacity=".85" stroke="#1B1B3A" '
-        'stroke-width="2.4" stroke-linejoin="round"/><path d="M116 176h20l7 14a4 4 0 0 1-4 6h-26a4 4 0 0 1-4-6z" fill="#22C55E"/>'
-        '<circle cx="124" cy="184" r="2.6" fill="#fff"/><circle cx="131" cy="190" r="2" fill="#fff"/>'),
-    "Engineer": draw_person(
-        "#C68B62", "#FED7AA", BODY.format("#1E3A8A") + '<path d="M30 200c0-30 8-46 26-54l16 54zM130 200c0-30-8-46-26-54l-16 54z" fill="#F97316"/>'
-        '<path d="M34 172l32-6M126 172l-32-6" stroke="#FDE68A" stroke-width="7"/>', "",
-        '<path d="M55 82c0-6 0-12 2-18h46c2 6 2 12 2 18-2-6-4-10-6-12H61c-3 2-5 6-6 12z" fill="#231F2E"/>',
-        '<path d="M50 66c0-24 14-34 30-34s30 10 30 34z" fill="#FACC15"/><path d="M44 66h72a3 3 0 0 1 0 7H44a3 3 0 0 1 0-7z" fill="#EAB308"/>'
-        '<path d="M73 33h14v26H73z" fill="#FDE047"/>'
-        '<path d="M66 104q14 14 28 0 0 15-14 15t-14-15z" fill="#231F2E"/><path d="M73 105q7 5 14 0z" fill="#fff"/>'),
-    "Doctor": draw_person(
-        "#D9A27A", "#BBF7D0", COAT.format("#0EA5E9"),
-        '<path d="M48 90c-2-36 12-50 32-50s34 14 32 50c0 22 4 38 8 52H40c4-14 8-30 8-52z" fill="#3B2417"/>',
-        '<path d="M53 88c-2-32 10-42 27-42s29 10 27 42c-3-16-10-24-22-28-8 8-22 12-32 28z" fill="#3B2417"/>',
-        '<path d="M60 142c-4 20 0 32 12 34M100 142c4 14 4 20 2 28" fill="none" stroke="#1B1B3A" stroke-width="3.4" stroke-linecap="round"/>'
-        '<circle cx="76" cy="177" r="5" fill="#1B1B3A"/><circle cx="102" cy="175" r="6.5" fill="#C9CBDD" stroke="#1B1B3A" stroke-width="3"/>'),
-    "Teacher": draw_person(
-        "#E3B18C", "#DDD6FE", BODY.format("#F8FAFC") + '<path d="M36 200c0-34 8-48 24-58l18 58zM124 200c0-34-8-48-24-58l-18 58z" fill="#334155"/>'
-        '<path d="M80 150v44" stroke="#C9CBDD" stroke-width="2"/><circle cx="80" cy="160" r="1.8" fill="#64748B"/><circle cx="80" cy="172" r="1.8" fill="#64748B"/>',
-        "", SHORT_HAIR.replace("#231F2E", "#4B4B5E") + '<path d="M55 94c2 26 14 31 25 31s23-5 25-31c-4 8-8 6-14 5q-11-6-22 0c-6 1-10 3-14-5z" fill="#4B4B5E"/>'
-        '<path d="M71 104q9 7 18 0z" fill="#fff"/>', GLASSES,
-        '<rect x="8" y="14" width="144" height="92" rx="5" fill="#14532D" stroke="#A16207" stroke-width="5"/><path d="M20 34h22M20 46h14M122 34h18M126 46h14" '
-        'stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-linecap="round"/>'),
-    "Pilot": draw_person(
-        "#C68B62", "#A5F3FC", BODY.format("#1E1B4B") + '<path d="M66 138l14 22 14-22q-14 10-28 0z" fill="#fff"/><path d="M76 148h8l3 30-7 9-7-9z" fill="#111827"/>'
-        '<path d="M22 164l20-8M25 172l20-8M138 164l-20-8M135 172l-20-8" stroke="#FACC15" stroke-width="3.5"/>', "",
-        '<path d="M54 84c-1-8 0-14 2-20h48c2 6 3 12 2 20-3-6-4-8-6-10H60c-3 2-4 4-6 10z" fill="#231F2E"/>',
-        '<path d="M46 52c4-14 18-20 34-20s30 6 34 20l-8 12H54z" fill="#1E1B4B"/><path d="M53 60h54v9q-27 9-54 0z" fill="#111827"/>'
-        '<path d="M66 50h28M80 44v12" stroke="#FACC15" stroke-width="3.5" stroke-linecap="round"/>',
-        '<path d="M14 40q8-12 20-6 10-8 18 4H18zM112 24q8-10 18-4 10-6 16 4z" fill="#fff"/>'),
+    "Student": draw_kid(
+        "#D9A27A", "#C7D2FE", KID_BODY.format("#FFFFFF") + '<path d="M26 200c0-40 16-57 40-63l-6 63zM134 200c0-40-16-57-40-63l6 63z" fill="#4F46E5"/>'
+        '<path d="M76 142h8l4 34-8 9-8-9z" fill="#DC2626"/><path d="M69 136l11 8 11-8 3 8-9 6-5-6-5 6-9-6z" fill="#fff" stroke="#C9CBDD" stroke-width="1.6"/>'
+        '<path d="M46 148l4 52M114 148l-4 52" stroke="#F97316" stroke-width="10"/>', "", BOY_HAIR.format("#231F2E"),
+        '<path d="M50 176q15-7 30 0 15-7 30 0v24H50z" fill="#fff" stroke="#1B1B3A" stroke-width="2.4"/><path d="M80 176v24" stroke="#1B1B3A" stroke-width="2.4"/>'
+        '<path d="M57 184q9-3 16 0M57 192q9-3 16 0M87 184q9-3 16 0M87 192q9-3 16 0" fill="none" stroke="#A5B4FC" stroke-width="2.2"/>'),
+    "Scientist": draw_kid(
+        "#E3B18C", "#BAE6FD", KID_COAT.format("#7C3AED"),
+        '<circle cx="38" cy="66" r="17" fill="#3B2417"/><circle cx="122" cy="66" r="17" fill="#3B2417"/>',
+        '<path d="M44 92c-4-30 12-46 36-46s40 16 36 46c-3-14-12-24-36-26-24 2-33 12-36 26z" fill="#3B2417"/>'
+        '<path d="M80 46v20" stroke="#E3B18C" stroke-opacity=".5" stroke-width="2"/><circle cx="47" cy="72" r="4.5" fill="#F472B6"/><circle cx="113" cy="72" r="4.5" fill="#F472B6"/>',
+        '<path d="M40 94h8M112 94h8" stroke="#0F766E" stroke-width="6"/><path d="M54 81h52a7 7 0 0 1 7 7v8a9 9 0 0 1-9 9H89q-9-8-18 0H56a9 9 0 0 1-9-9v-8a7 7 0 0 1 7-7z" '
+        'fill="#A7F3D0" fill-opacity=".18" stroke="#0F766E" stroke-width="3"/>'
+        '<path d="M116 146h16M120 146v14l-14 26a7 7 0 0 0 6 10h24a7 7 0 0 0 6-10l-14-26v-14" fill="#fff" fill-opacity=".9" stroke="#1B1B3A" stroke-width="2.6" stroke-linejoin="round"/>'
+        '<path d="M114 176h20l6 12a4 4 0 0 1-4 5h-24a4 4 0 0 1-4-5z" fill="#22C55E"/><circle cx="122" cy="184" r="2.6" fill="#fff"/>'
+        '<circle cx="124" cy="138" r="4" fill="#22C55E" opacity=".8"/><circle cx="133" cy="128" r="2.8" fill="#22C55E" opacity=".6"/>'),
+    "Engineer": draw_kid(
+        "#C68B62", "#FED7AA", KID_BODY.format("#2563EB") + '<path d="M36 200c0-32 8-48 24-58l12 58zM124 200c0-32-8-48-24-58l-12 58z" fill="#F97316"/>'
+        '<path d="M38 176l31-4M122 176l-31-4" stroke="#FDE68A" stroke-width="7"/>', "",
+        '<path d="M46 92c-1-8 0-16 3-22h62c3 6 4 14 3 22-2-8-5-12-9-15H55c-4 3-7 7-9 15z" fill="#231F2E"/>',
+        '<path d="M42 74c0-28 16-41 38-41s38 13 38 41z" fill="#FACC15"/><rect x="34" y="71" width="92" height="9" rx="4.5" fill="#EAB308"/>'
+        '<path d="M72 31h16v36H72z" fill="#FDE047"/>'
+        '<path d="M22 158l26 26" stroke="#94A3B8" stroke-width="9" stroke-linecap="round"/><path d="M12 150a13 13 0 0 1 17-8l-7 8 6 6 8-7a13 13 0 0 1-22 11z" fill="#94A3B8"/>'
+        '<circle cx="46" cy="183" r="9" fill="#C68B62"/>'),
+    "Doctor": draw_kid(
+        "#E3B18C", "#BBF7D0", KID_COAT.format("#0EA5E9"),
+        '<path d="M40 98c0-40 14-56 40-56s40 16 40 56c0 20 3 34 8 44H32c5-10 8-24 8-44z" fill="#DB2777"/>',
+        '<path d="M42 100c-6-38 12-58 38-58s44 20 38 58c-3-24-14-38-38-38s-35 14-38 38z" fill="#DB2777"/>'
+        '<path d="M43 98c4 20 18 30 37 30s33-10 37-30c4 20 2 36-8 45-15 10-43 10-58 0-10-9-12-25-8-45z" fill="#DB2777"/>'
+        '<path d="M54 134q26 17 54 2" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2.6"/>',
+        '<path d="M56 148c-6 20 0 34 14 35M104 148c4 12 4 18 2 26" fill="none" stroke="#1B1B3A" stroke-width="4" stroke-linecap="round"/>'
+        '<circle cx="75" cy="184" r="6" fill="#1B1B3A"/><circle cx="106" cy="182" r="9" fill="#C9CBDD" stroke="#1B1B3A" stroke-width="3.4"/>'
+        '<circle cx="80" cy="52" r="8" fill="#fff"/><path d="M80 57l-5-5a3 3 0 0 1 5-3.500 3 3 0 0 1 5 3.500z" fill="#DB2777"/>'),
+    "Teacher": draw_kid(
+        "#D9A27A", "#DDD6FE", KID_BODY.format("#F8FAFC") + '<path d="M34 200c0-34 8-50 27-61l19 61zM126 200c0-34-8-50-27-61l-19 61z" fill="#7C2D12"/>'
+        '<path d="M80 146l-15-8v17zM80 146l15-8v17z" fill="#F97316"/><circle cx="80" cy="146.500" r="4" fill="#C2410C"/>',
+        "", BOY_HAIR.format("#4A2C17"), BIG_GLASSES.format("#1B1B3A") +
+        '<path d="M122 176l22-52" stroke="#A16207" stroke-width="5" stroke-linecap="round"/><circle cx="121" cy="180" r="9" fill="#D9A27A"/>',
+        '<rect x="7" y="12" width="146" height="92" rx="5" fill="#14532D" stroke="#A16207" stroke-width="5"/>'
+        '<path d="M18 32l7-12 7 12M21 28h8M126 20v12M126 20h7a3 3 0 0 1 0 6h-7 8a3 3 0 0 1 0 6h-8" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.6" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'),
+    "Pilot": draw_kid(
+        "#C68B62", "#A5F3FC", KID_BODY.format("#1E1B4B") + '<path d="M69 136l11 20 11-20q-11 9-22 0z" fill="#fff"/><path d="M76 146h8l3 26-7 8-7-8z" fill="#111827"/>'
+        '<path d="M30 172l18-6M29 181l18-6M130 172l-18-6M131 181l-18-6" stroke="#FACC15" stroke-width="4"/>'
+        '<path d="M98 160h22M109 155v10" stroke="#FACC15" stroke-width="3.4" stroke-linecap="round"/>', "",
+        '<path d="M46 94c-2-10 0-18 4-26h60c4 8 6 16 4 26-2-8-6-12-10-15H56c-4 3-8 7-10 15z" fill="#231F2E"/>',
+        '<path d="M34 50c6-18 24-26 46-26s40 8 46 26l-12 16H46z" fill="#1E1B4B"/><path d="M46 64h68v10q-34 11-68 0z" fill="#111827"/>'
+        '<path d="M62 50h36M80 42v15" stroke="#FACC15" stroke-width="4" stroke-linecap="round"/>',
+        '<path d="M6 40q8-12 20-6 8-6 14 4H10zM122 20q8-10 18-4 10-6 14 4z" fill="#fff"/>'),
 }
 
 
 def people_html(css, only=None):
-    """Uploaded photos when the school has them, otherwise the drawn people."""
+    """Uploaded photos when the school has them, otherwise the drawn kids."""
     photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
     items = ([(p["name"], f'<img src="{esc(p["src"])}" alt="{esc(p["name"])}">') for p in photos] or list(PEOPLE.items()))[:only or 6]
     return f'<div class="{css}">' + "".join(
