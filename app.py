@@ -50,6 +50,7 @@ import urllib.error
 import urllib.request
 import uuid
 import zipfile
+import zlib
 from contextlib import contextmanager
 from datetime import datetime, time as day_time, timedelta
 from email.message import EmailMessage
@@ -2466,12 +2467,12 @@ CROWN = drawing("""<svg viewBox="0 0 32 22" width="30" height="21" role="img" ar
 # Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
 # Answer options and question numbers look like the bubbles of a printed answer sheet.
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Poppins:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Baloo+Bhaijaan+2:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
 :root{color-scheme:light}
 .stApp{background:#F6F7FB;color:#1B1B3A}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea{font-family:'Nunito','Segoe UI',sans-serif}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step
- {font-family:'Poppins','Nunito',sans-serif;letter-spacing:-.01em}
+ {font-family:'Baloo Bhaijaan 2','Nunito',sans-serif;letter-spacing:-.01em}
 .stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#1B1B3A}
 .stApp h2{font-size:1.6rem;font-weight:600;padding:0}.stApp h3{font-size:1.15rem;font-weight:600;padding:.9rem 0 .55rem}
 [class*="st-key-card_"] h3{padding-top:.1rem}
@@ -2593,7 +2594,7 @@ header[data-testid="stHeader"]{background:transparent}
 .q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
 .q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
 .q-parade.q-one figure{width:min(92%,760px)}.q-parade.q-one img{aspect-ratio:auto;height:34vh;object-position:50% 0;border-radius:12px 12px 0 0}
-.q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
+.q-splash b{font-family:'Baloo Bhaijaan 2',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
 @keyframes qload{from{width:0}to{width:100%}}@keyframes qout{to{opacity:0;visibility:hidden}}
@@ -2623,7 +2624,7 @@ header[data-testid="stHeader"]{background:transparent}
 .stElementContainer:has(>.st-key-away_tick),.st-key-away_tick{display:none!important}
 /* pop-up windows live outside .stApp */
 [data-testid="stDialog"] :is(p,li,label,button,h2){font-family:'Nunito','Segoe UI',sans-serif;color:#1B1B3A}
-[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Poppins','Nunito',sans-serif;font-weight:600}
+[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Baloo Bhaijaan 2','Nunito',sans-serif;font-weight:600}
 [data-testid="stDialog"] [class*="st-key-"] button{border-radius:8px;min-height:44px}[data-testid="stDialog"] button p{font-weight:700}
 [data-testid="stDialog"] [class*="st-key-cta_"] button{background:#F97316;border-color:#F97316}
 [data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#EA6A0C;border-color:#EA6A0C}
@@ -2660,12 +2661,72 @@ header[data-testid="stHeader"]{background:transparent}
  .stApp .st-key-row_nav button p span{font-size:1.35rem}
  .st-key-nav_admin [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
  .st-key-nav_admin [data-testid="stColumn"]{flex:0 0 auto!important}}
+/* ---- the answer sheet look: options, progress and marked questions are bubbles, like on an exam sheet */
+.stApp h2{font-size:1.75rem;font-weight:700;line-height:1.25}.stApp h3{font-size:1.3rem;line-height:1.3}
+.q-big{font-size:1.8rem;font-weight:700;line-height:1.3}.q-top{font-size:1.3rem}
+.stApp [class*="st-key-opt_"] button{border-width:2px;border-color:#DCDDEA;border-radius:14px;min-height:60px}
+.stApp [class*="st-key-opt_"] button:hover{border-color:#4F46E5}
+.stApp [class*="st-key-opt_"] button[kind="primary"]{background:#EEF0FF;border-color:#4F46E5}
+.stApp [class*="st-key-opt_"] button[kind="primary"] p{color:#1B1B3A;font-weight:700}
+.stApp [class*="st-key-opt_"] button p strong{width:34px;height:34px}
+.stApp [class*="st-key-opt_"] button[kind="primary"] p strong{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.q-ask{border:0;border-radius:18px;padding:24px 22px;font-size:1.3rem;box-shadow:0 0 0 1px #DCDDEA}
+.q-sheet{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
+.q-sheet i{width:26px;height:26px;border-radius:50%;border:2px solid #B9BCE8;background:#fff;color:#5B5D78;display:grid;place-items:center;
+ font-style:normal;font-weight:700;font-size:.72rem;line-height:1;font-variant-numeric:tabular-nums}
+.q-sheet .q-on{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-sheet .q-flag{border-color:#F97316;border-style:dashed}
+.q-sheet .q-now{outline:3px solid #F97316;outline-offset:1px}
+/* the main button of a screen can be pressed down */
+.stApp [class*="st-key-cta_"] button,[data-testid="stDialog"] [class*="st-key-cta_"] button{border-radius:12px;box-shadow:0 3px 0 #B9500A}
+.stApp [class*="st-key-cta_"] button:active,[data-testid="stDialog"] [class*="st-key-cta_"] button:active{transform:translateY(3px);box-shadow:none}
+/* home banner */
+.q-hero{flex-wrap:wrap;gap:0;background:#312E81;border-radius:20px}
+.q-hero>div:first-child{flex:1 1 0;padding-block:22px 18px}.stApp .q-hero h2{color:#fff;font-size:2rem}.stApp .q-hero p{color:#D5D7F7}
+.q-hero .q-ur{color:#D5D7F7}.q-hero .q-crew{align-self:flex-end}.q-hero .q-crew img{min-height:128px}
+.q-hero .q-crew figure:first-child{border-start-start-radius:14px}.q-hero .q-crew figure:last-child{border-start-end-radius:14px;margin-inline-end:16px}
+.q-level{flex:1 0 100%;background:#28256D;padding:12px 20px 16px;color:#fff;font-size:.95rem}
+.q-level .q-line span:last-child{color:#D5D7F7;font-weight:600}.q-level .q-bar{height:10px;border-radius:5px;background:#4A46A8}.q-level .q-bar i{background:#FF8A00;border-radius:5px}
+/* one colour for each subject */
+.q-c0{--tint:#D3DAFF}.q-c1{--tint:#BFE7FD}.q-c2{--tint:#FFDDB8}.q-c3{--tint:#C4F3D5}.q-c4{--tint:#E3DBFF}.q-c5{--tint:#FFD6E4}
+.q-head .q-tile[class*="q-c"]{background:var(--tint);border-radius:14px;width:56px;height:56px}
+.q-head:has(>.q-tile){align-items:flex-start}
+[class*="st-key-tile_"]{border:0;border-radius:18px;padding:18px 6px 10px}.stApp [class*="st-key-tile_"] button:is(*,:hover,:active,:focus){background:transparent}
+[class*="st-key-tile_"] button::after{border-radius:18px;border:2px solid transparent}[class*="st-key-tile_"]:hover button::after{border-color:#4F46E5}
+[class*="st-key-tile_"]:has(.q-c0){background:#D3DAFF}[class*="st-key-tile_"]:has(.q-c1){background:#BFE7FD}[class*="st-key-tile_"]:has(.q-c2){background:#FFDDB8}
+[class*="st-key-tile_"]:has(.q-c3){background:#C4F3D5}[class*="st-key-tile_"]:has(.q-c4){background:#E3DBFF}[class*="st-key-tile_"]:has(.q-c5){background:#FFD6E4}
+[class*="st-key-tile_"] .q-tile{font-size:2.1rem}
+[class*="st-key-card_"]{border-radius:16px}.q-bar{height:8px;border-radius:4px}.q-bar i{border-radius:4px}
+.q-stat b{font-size:1.45rem;line-height:1.25}.q-kpis b{font-size:2.1rem;line-height:1.2;color:#312E81}
+/* result */
+.q-ring{width:168px;height:168px}.q-ring div{width:136px;height:136px;font-size:2.2rem;font-weight:700}
+.q-score .q-stat:nth-child(1) b{color:#166534}.q-score .q-stat:nth-child(2) b{color:#B91C1C}.q-score .q-stat:last-child b{color:#9A3412}
+.q-step{border-radius:12px 12px 0 0;font-size:1.8rem}.q-poster{border-radius:20px}.stApp .q-poster h1{font-size:2.5rem;font-weight:700}
+/* the buttons under a paper are quiet, so the papers are easy to read */
+.stApp [class*="st-key-tabs_quiz_"] button[kind="secondary"]{min-height:40px;border-color:transparent;background:#F1F2FA}
+.stApp [class*="st-key-tabs_quiz_"] button[kind="secondary"]:hover{background:#E4E7FF}
+.st-key-tabs_quick [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
+.q-side{display:none}
+@media(max-width:640px){.stApp .q-hero h2{font-size:1.7rem}.q-hero .q-crew figure{width:62px}.q-hero .q-crew figure:nth-child(2){border-start-end-radius:14px;margin-inline-end:12px}
+ .stApp .q-poster h1{font-size:1.6rem}.q-ask{font-size:1.2rem;padding:20px 18px}}
+/* staff on a computer: the menu is a list on the left */
+@media(min-width:1100px){.stApp:has(.st-key-nav_admin) [data-testid="stMain"]{padding-left:228px}
+ .stApp .st-key-nav_admin{position:fixed;left:0;top:0;bottom:0;width:228px;z-index:98;background:#fff;border:0;border-right:1px solid #DCDDEA;padding:22px 12px;gap:14px;overflow-y:auto}
+ .st-key-nav_admin .q-side{display:flex;padding:0 8px}
+ .st-key-nav_admin [data-testid="stHorizontalBlock"]{flex-direction:column;flex-wrap:nowrap;gap:2px}
+ .st-key-nav_admin [data-testid="stColumn"]{width:100%;flex:none}
+ .stApp .st-key-nav_admin button{justify-content:flex-start;border:0;border-radius:10px;padding:4px 12px;min-height:40px}
+ .stApp .st-key-nav_admin button>div{justify-content:flex-start}
+ .stApp .st-key-nav_admin button:hover{background:#F1F2FA}.stApp .st-key-nav_admin button[kind="primary"]{background:#4F46E5;color:#fff}
+ .st-key-nav_admin [data-testid="stColumn"]:has(.st-key-anav_cats){border-top:1px solid #DCDDEA;margin-top:8px;padding-top:10px}
+ .stApp:has(.st-key-nav_admin) .st-key-row_head .q-top>:is(svg,img,div:not(.q-school)){display:none}
+ .stApp:has(.st-key-nav_admin) [data-testid="stMainBlockContainer"]{padding-top:1.6rem}.stApp:has(.st-key-nav_admin) .st-key-row_head{margin-bottom:-.8rem}
+ .stApp:has(.st-key-nav_admin) .st-key-row_head .q-school{border:0;padding:0;font-size:1rem}}
 @media(prefers-reduced-motion:reduce){.q-splash,.q-load i{animation-duration:.01s}}
 </style>"""
 
 
 # Added only in Urdu mode: from right to left, Urdu letters, and the few places where left and right are written in the CSS above.
-# Latin letters and numbers keep Nunito and Poppins. Streamlit's own English words are hidden or replaced.
+# Latin letters and numbers keep Nunito and Baloo. Streamlit's own English words are hidden or replaced.
 UR_CSS = """<style>
 body{direction:rtl}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea,.stApp li,[data-testid="stDialog"] :is(p,li,label,button),
@@ -2673,7 +2734,7 @@ body{direction:rtl}
  {font-family:'Nunito','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step,.q-live-time,.q-splash b,
 [data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *
- {font-family:'Poppins','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
+ {font-family:'Baloo Bhaijaan 2','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
 .stApp p,.stApp label,.q-meta,.q-stat span,.q-badges small,[data-testid="stDialog"] :is(p,li){line-height:1.75}
 .stApp .q-poster h1{line-height:1.6}.stApp .q-poster p{line-height:1.8}
 .stApp input,.stApp textarea{unicode-bidi:plaintext;text-align:start}
@@ -2831,6 +2892,18 @@ PEOPLE = {
 PEOPLE = {name: drawing(svg, name) for name, svg in PEOPLE.items()}
 
 
+def tint(title):
+    """Each subject always has the same one of six colours (.q-c0 to .q-c5)."""
+    return f"q-c{zlib.crc32(f'109{title.lower()}'.encode()) % 6}"
+
+
+def bubbles(a, now_at):
+    """The answer sheet of a running quiz: one bubble for each question. Filled: answered, orange: marked for later, ring: this question."""
+    return '<div class="q-sheet" aria-hidden="true">' + "".join(
+        f'<i class="{"q-on " if x is not None else ""}{"q-flag " if n in a["flags"] else ""}{"q-now" if n == now_at else ""}">{n + 1}</i>'
+        for n, x in enumerate(a["answers"])) + "</div>"
+
+
 def people_html(css, only=None):
     """Uploaded photos when the school has them, otherwise the drawn kids."""
     photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
@@ -2915,8 +2988,8 @@ def flash(text):
     st.session_state.flash = text
 
 
-def stats_row(items):
-    st.html('<div class="q-stats">' + "".join(
+def stats_row(items, css=""):
+    st.html(f'<div class="q-stats {css}">' + "".join(
         f'<div class="q-stat"><b>{iso(esc(v))}</b><span>{esc(k)}</span></div>' for k, v in items) + "</div>")
 
 
@@ -3185,9 +3258,9 @@ def quiz_cards(user, quizzes, where):
                 facts.append(t("Closes {date}", date=date_text(q["closes"])))
             best = f'<div class="q-meta">{t("Best score: {score}", score="<b>" + format(q["best"], "g") + "%</b>")}{grade_tag(q["best"])}</div>' if q["best"] is not None else \
                 f'<div class="q-meta">{t(WAITING)}</div>' if q["used"] else ""
-            st.html(f'<div class="q-name">{esc(q["icon"])} {iso(esc(q["title"]))}'
+            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"])}">{esc(q["icon"])}</div><div><div class="q-name">{iso(esc(q["title"]))}'
                     f'<span class="q-tag q-{q["difficulty"]}">{t(q["difficulty"])}</span></div>'
-                    f'<div class="q-meta">{facts_html(facts)}</div>{best}')
+                    f'<div class="q-meta">{facts_html(facts)}</div>{best}</div></div>')
             if q["group"] == "open":
                 a, b = st.container(key=f"row_go_{where}_{q['id']}").columns(2) if q["used"] else (st, st)
                 if a.button(t(":material/replay: Play again" if q["used"] else ":material/play_arrow: Play"), key=f"cta_{where}_{q['id']}",
@@ -3226,7 +3299,13 @@ def home_page(user):
             lang_button("lang_home", user)
     streak = live_streak(user)
     fire = f'<span class="q-tag q-Medium">{t("{n} day streak", n=streak)}</span>' if streak else ""
-    banner(t("Hello, {name}!", name=esc(user["name"].split()[0])), t("Ready to test your knowledge today?") + also("آج پڑھائی جاری رکھیں"), fire)
+    s = user_stats(user["id"])
+    level, percent, missing = level_of(s["xp"])
+    st.html(f'<div class="q-banner q-hero"><div><h2>{t("Hello, {name}!", name=esc(user["name"].split()[0]))}</h2>'
+            f'<p>{t("Ready to test your knowledge today?")}{also("آج پڑھائی جاری رکھیں")}</p>{fire}</div>{people_html("q-crew", 3)}'
+            f'<div class="q-level"><div class="q-line"><span>{t("Level {n}", n=level)}</span>'
+            f'<span>{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
+            f'<div class="q-bar"><i style="width:{percent}%"></i></div></div></div>')
     if st.session_state.get("show_roll"):
         st.success(t("Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.", roll=md(user["roll_no"])))
     notes = notices_html(user)
@@ -3253,7 +3332,6 @@ def home_page(user):
         word = find.strip().lower()
         quiz_cards(user, [q for q in quizzes if word in (q["title"] + " " + q["category"]).lower()], "find")
         return
-    s = user_stats(user["id"])
     stats_row([(t("Total XP"), f"{s['xp']:,}"), (t("Quizzes Taken"), s["taken"]), (t("Accuracy"), f"{s['accuracy']}%")])
     if s["taken"]:
         st.button(t(":material/fitness_center: Practise my mistakes"), key="practise_home", width="stretch", on_click=start_practice, args=(user,))
@@ -3267,7 +3345,7 @@ def home_page(user):
             for col, c in zip(st.columns(3), cats[i:i + 3]):
                 with col, st.container(key=f"tile_{c['id']}"):
                     icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
-                    st.html(f'<div class="q-tile">{icon}</div>')
+                    st.html(f'<div class="q-tile {tint(c["title"])}">{icon}</div>')
                     st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
                               kwargs={"cat_filter": c["title"]})
     st.subheader(t("Featured Quizzes"))
@@ -3385,7 +3463,7 @@ def play_page(user):
     st.html(f'<div class="q-name">{iso(esc(a["quiz_title"]))}</div>')
     timer(a["deadline"])
     st.html(f'<div class="q-line"><span>{t("{n} of {total}", n=i + 1, total=total)}</span><span>{round(100 * (i + 1) / total)}%</span></div>'
-            f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>')
+            + (bubbles(a, i) if total <= 40 else f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>'))
     worth = f'<div class="q-meta">{points_text(q["p"])}</div>' if q.get("p") else ""
     st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>{worth}')
     typed = text_answer(user["id"], a, i) if q.get("k") in ("blank", "short") else ""
@@ -3526,16 +3604,8 @@ def result_page(user):
         items.insert(2, (t("Skipped"), r["skipped"]))
     if wait:
         items.insert(2, (t("To be marked"), r["waiting"]))
-    stats_row(items)
+    stats_row(items, "q-score")
     st.caption(md(xp_note_text(r["xp_note"])))
-    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
-    if not wait:
-        st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
-    st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
-                       "text/html", width="stretch")
-    if earns_certificate(r):
-        st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
-                           file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
     answers_open = review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
     if answers_open:
         st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
@@ -3545,6 +3615,14 @@ def result_page(user):
     else:
         st.info(t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
                 t("You can review the answers after your last attempt, or when the paper closes."))
+    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
+    if not wait:
+        st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
+    st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
+                       "text/html", width="stretch")
+    if earns_certificate(r):
+        st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
+                           file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
     notes_after_quiz(user, r, answers_open)
     if quiz and quiz["group"] == "open":
         if st.button(t("Retake Quiz"), width="stretch"):
@@ -5095,7 +5173,7 @@ def admin_papers(user):
             more += ["closes " + when(q["closes"])] if q["closes"] else []
             main_facts = [q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
                           f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"]
-            st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
+            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"] or "")}">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
                     f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
                     f'<div class="q-meta">{facts_html(main_facts)}</div>'
                     f'<div class="q-meta">{facts_html(more)}</div></div></div>')
@@ -7562,6 +7640,7 @@ def admin_panel(user):
                       on_click=lambda: st.session_state.update(student_view=True, page="home"))
             st.button(":material/logout: Log out", width="stretch", on_click=log_out)
     with st.container(key="nav_admin"):
+        st.html(f'<div class="q-top q-side">{logo(34)}<div>Qwizly<span>{"Admin" if boss else "Teacher"}</span></div></div>')
         for col, (name, (label, _)) in zip(st.columns(len(pages)), pages.items()):
             col.button(label, key=f"anav_{name}", width="stretch", type="primary" if name == page else "tertiary",
                        on_click=to, args=(name,))
@@ -7588,7 +7667,7 @@ LIVE_BOSS = ("EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.banned=0 AND "
 LIVE_CSS = """<style>
 @keyframes qshow{from{visibility:hidden}to{visibility:visible}}
 .stApp .st-key-live_code input{font-size:1.6rem;letter-spacing:.2em;text-align:center}.st-key-live_code [data-testid="InputInstructions"]{display:none}
-.q-code{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#312E81;text-align:center;white-space:nowrap}
+.q-code{font-family:'Baloo Bhaijaan 2',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#312E81;text-align:center;white-space:nowrap}
 .q-code-line{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-weight:700;color:#44465E;font-size:1.1rem}.q-code-line b{color:#312E81;font-size:1.3rem;letter-spacing:.05em}
 .q-names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}.q-names span{background:#E0E7FF;color:#312E81;border-radius:8px;padding:6px 14px;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
 .q-ask.q-wide{font-size:clamp(1.3rem,2.7vw,2.1rem);line-height:1.35;padding:22px 26px}
@@ -7597,12 +7676,12 @@ LIVE_CSS = """<style>
 .q-choices i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #4F46E5;color:#4F46E5;font-style:normal;font-size:1.2rem}
 .q-choices span{flex:1;min-width:0;unicode-bidi:plaintext}.q-choices small{flex:none;font-size:1.1rem;color:#44465E}
 .q-choices .q-good{background:#DCFCE7;border-color:#22C55E}.q-choices .q-good i{background:#166534;border-color:#166534;color:#fff}
-.q-live-time{font-family:'Poppins',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.q-live-time{font-family:'Baloo Bhaijaan 2',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
 .q-live-host .q-live-time{font-size:clamp(1.8rem,4vw,3rem)}
 .q-count{text-align:center;font-weight:700;font-size:1.4rem;color:#312E81;margin:4px 0}
 .q-list .q-row{font-size:clamp(1rem,1.8vw,1.35rem);padding:9px 18px}.q-list .q-row>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .stApp .st-key-live_box [class*="st-key-opt_"] button{min-height:66px}.stApp .st-key-live_box [class*="st-key-opt_"] button p{font-size:1.12rem}
-.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1;background:#4F46E5}
+.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1}
 .q-said{border-radius:12px;padding:14px 16px;text-align:center;font-weight:700;font-size:1.3rem;border:2px solid #C9CBDD;background:#fff}
 .q-said.q-good{background:#DCFCE7;border-color:#22C55E}.q-said.q-bad{background:#FEE2E2;border-color:#EF4444}
 .q-said small{display:block;font-size:.95rem;font-weight:600}
