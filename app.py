@@ -1112,10 +1112,10 @@ def copy_paper(user, quiz_id):
     to("papers", edit_quiz=new["id"])
 
 
-def insert_many(run, table, columns, lines):
+def insert_many(run, table, columns, lines, size=50):
     """Many rows in few statements, because each trip to the server takes time."""
-    for i in range(0, len(lines), 50):
-        part = lines[i:i + 50]
+    for i in range(0, len(lines), size):
+        part = lines[i:i + size]
         run(f"INSERT INTO {table}({', '.join(columns)}) VALUES " + ",".join([f"({','.join('?' * len(columns))})"] * len(part)),
             *(v for line in part for v in line))
 
@@ -4466,6 +4466,150 @@ def backup_file():
     return xlsx_bytes({"Users": users, "Papers": papers, "Questions": questions, "Question bank": bank, "Results": results})
 
 
+# ---- full backup
+# Everything except logins of browsers, email codes and quizzes that are running at this moment.
+BACKUP_TABLES = {"users": "Users", "categories": "Categories", "quizzes": "Papers", "questions": "Questions in papers", "bank": "Question bank",
+                 "results": "Results", "notices": "Notices", "terms": "Terms", "remarks": "Teacher's remarks", "reports": "Reported questions",
+                 "images": "Pictures", "profiles": "Profile photos", "settings": "Settings"}
+BACKUP_LIMIT = 400_000_000  # bytes after unpacking
+
+
+def table_columns(run, table):
+    return [c[0] for c in run(f"SELECT * FROM {table} LIMIT 0").description]
+
+
+def full_backup():
+    """A zip file with one text file for each table, and a list that proves the file is complete."""
+    out, about = io.BytesIO(), {"app": "qwizly", "made": now(), "tables": {}}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z, tx() as run:
+        for table in BACKUP_TABLES:
+            columns = table_columns(run, table)
+            total, mark, last = 0, hashlib.sha256(), ""
+            with z.open(f"{table}.jsonl", "w", force_zip64=True) as file:
+                file.write(line := (json.dumps(columns) + "\n").encode())
+                mark.update(line)
+                while True:  # big tables are read in parts, so the server does not run out of memory
+                    part = (run(f"SELECT * FROM {table} WHERE id>? ORDER BY id LIMIT 500", last) if "id" in columns else
+                            run(f"SELECT * FROM {table}" + (" WHERE k<>'admin_secret'" if table == "settings" else ""))).fetchall()
+                    for row in part:
+                        file.write(line := (json.dumps(list(row)) + "\n").encode())
+                        mark.update(line)
+                    total += len(part)
+                    if "id" not in columns or len(part) < 500:
+                        break
+                    last = part[-1][columns.index("id")]
+            about["tables"][table] = {"rows": total, "sha256": mark.hexdigest()}
+        z.writestr("about.json", json.dumps(about))
+    return out.getvalue()
+
+
+def read_backup(data):
+    """Check a backup file. Returns ({made, tables: {name: (columns, rows)}}, error). Nothing is saved here."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(f.file_size for f in z.infolist()) > BACKUP_LIMIT:
+                return None, "This file is too big."
+            about = json.loads(z.read("about.json"))
+            if about["app"] != "qwizly":
+                raise ValueError("another app")
+            tables = {}
+            for table, info in about["tables"].items():
+                if table not in BACKUP_TABLES:
+                    return None, "This backup was made by a newer version of Qwizly. Update app.py first."
+                raw = z.read(f"{table}.jsonl")
+                columns, *lines = [json.loads(x) for x in raw.decode().split("\n") if x]
+                if hashlib.sha256(raw).hexdigest() != info["sha256"] or len(lines) != info["rows"]:
+                    return None, "This backup file is damaged. Please use another copy."
+                tables[table] = (columns, lines)
+            if not {"users", "quizzes", "questions", "results", "settings"} <= set(tables):
+                raise ValueError("tables are missing")
+            return {"made": int(about["made"]), "tables": tables}, None
+    except Exception as error:
+        print("Qwizly could not read a backup:", type(error).__name__, error)
+        return None, "This is not a Qwizly backup file. Choose the .zip file that you downloaded with Prepare full backup."
+
+
+def restore_backup(backup, admin_id):
+    """Replace all data with the backup. It is one transaction: it works completely, or nothing changes.
+
+    The admin who does it, and the admin of the secrets, keep their present password, so nobody is locked out.
+    Returns (id of this admin after the restore, error)."""
+    try:
+        with tx() as run:
+            keep = dicts(run("SELECT * FROM users WHERE id=? OR email=?", admin_id, str(secret("ADMIN_EMAIL")).strip().lower()))
+            for table in ("attempts", "tokens"):
+                run(f"DELETE FROM {table}")
+            for table in BACKUP_TABLES:
+                run(f"DELETE FROM {table}" + (" WHERE k<>'admin_secret'" if table == "settings" else ""))
+                if table not in backup["tables"]:  # made before this table existed
+                    continue
+                columns, lines = backup["tables"][table]
+                if not set(columns) <= set(table_columns(run, table)):
+                    raise RuntimeError("This backup was made by a newer version of Qwizly. Update app.py first.")
+                insert_many(run, table, columns, lines, 10 if table in ("images", "profiles") else 200)
+            run("INSERT INTO settings(k, v) VALUES('seeded', '1') ON CONFLICT DO NOTHING")
+            for u in keep:
+                same = run("SELECT id FROM users WHERE id=? OR email=?", u["id"], u["email"]).fetchone()
+                if same:
+                    run("UPDATE users SET role='admin', pw=?, verified=?, banned=0, fails=0, locked_until=0 WHERE id=?", u["pw"], u["verified"], same[0])
+                else:
+                    if run("SELECT id FROM users WHERE roll_no<>'' AND LOWER(roll_no)=?", u["roll_no"].lower()).fetchone():
+                        u["roll_no"] = ""
+                    insert_many(run, "users", list(u), [list(u.values())])
+                if u["id"] == admin_id:
+                    admin_id = same[0] if same else u["id"]
+            fill_roll_numbers(run)
+    except Exception as error:
+        print("Qwizly could not restore a backup:", type(error).__name__, error)
+        return None, (str(error) if type(error) is RuntimeError else "The backup could not be restored.") + " Nothing was changed."
+    school_info.clear()
+    return admin_id, None
+
+
+def backup_box(user):
+    ss = st.session_state
+    st.subheader("Full backup and restore")
+    st.caption("One file with everything: accounts with their passwords, papers, questions, pictures, results, XP and settings. "
+               "Make one every week and before each update.")
+    st.warning("Keep this file private. It has the data of all students. The passwords in it are scrambled, but do not share it or put it in GitHub.")
+    if st.button(":material/save: Prepare full backup", key="make_full"):
+        with st.spinner("Preparing the backup..."):
+            ss.full_backup = full_backup()
+    if ss.get("full_backup"):
+        st.download_button(":material/download: Download full backup", ss.full_backup,
+                           f"Qwizly_backup_{datetime.now(TZ):%Y-%m-%d_%H-%M}.zip", "application/zip", key="get_full", type="primary")
+    with st.expander(":material/settings_backup_restore: Restore from a backup"):
+        ver = ss.get("restore_no", 0)
+        upload = st.file_uploader("Backup file (.zip)", type=["zip"], key=f"restore_{ver}")
+        if not upload:
+            return
+        mark = hashlib.sha256(upload.getvalue()).hexdigest()
+        if ss.get("restore", {}).get("mark") != mark:
+            ss.restore = {"mark": mark, "read": read_backup(upload.getvalue())}
+        backup, error = ss.restore["read"]
+        if error:
+            st.error(error)
+            return
+        st.write(f"This backup was made on **{when(backup['made'])}**.")
+        have = one("SELECT " + ", ".join(f"(SELECT COUNT(*) FROM {t}) AS {t}" for t in BACKUP_TABLES))
+        st.dataframe(pd.DataFrame([{"Data": label, "In the backup": len(backup["tables"].get(t, ((), ()))[1]), "In the app now": have[t]}
+                                   for t, label in BACKUP_TABLES.items() if t != "settings"]), hide_index=True)
+        st.error("Restore replaces everything in the app. All changes made after the backup are deleted, and running quizzes stop. "
+                 "First download a full backup of today, and do this when no student is taking a test.")
+        sure = st.checkbox("Yes, replace all data with this backup", key=f"sure_restore_{ver}")
+        if st.button("Restore this backup", key="do_restore", disabled=not sure):
+            with st.spinner("Restoring. Please do not close this page..."):
+                admin_id, error = restore_backup(backup, user["id"])
+            if error:
+                st.error(error)
+                return
+            for k in ("restore", "full_backup", "backup"):
+                ss.pop(k, None)
+            ss.uid, ss.restore_no = admin_id, ver + 1
+            flash("Backup restored. Everybody else has to log in again.")
+            st.rerun()
+
+
 # ---- notices
 def delete_notice(user, notice_id):
     if user["role"] == "admin":
@@ -4568,9 +4712,11 @@ def admin_school(user):
                                    accept_multiple_files=True)
         clear = st.checkbox("Remove the photos and show the drawings") if has_photos else False
         sent = st.form_submit_button("Save", type="primary", width="stretch")
+    with st.container(border=True, key="card_restore"):
+        backup_box(user)
     with st.container(border=True, key="card_backup"):
-        st.subheader("Copy of your data")
-        st.caption("An Excel file with all users, papers, questions and results, for your own records. It has no passwords.")
+        st.subheader("Copy of your data in Excel")
+        st.caption("All users, papers, questions and results, for your own records. It has no passwords and cannot be restored.")
         if st.button("Prepare Excel file", key="make_backup"):
             st.session_state.backup = backup_file()
         if st.session_state.get("backup"):
@@ -4615,7 +4761,8 @@ def admin_panel(user):
     if page != "users":
         st.session_state.pop("import_report", None)
     if page != "school":
-        st.session_state.pop("backup", None)
+        for k in ("backup", "full_backup", "restore"):  # big, and private
+            st.session_state.pop(k, None)
     with st.container(key="row_head"):
         a, b = st.columns([5, 2])
         with a:
