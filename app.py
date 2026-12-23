@@ -65,6 +65,8 @@ GRADES = [(90, "A+"), (80, "A"), (70, "B"), (60, "C"), (50, "D"), (0, "F")]
 REMEMBER_DAYS = 30
 LEVELS = ["Easy", "Medium", "Hard"]
 CLASSES = [f"Class {n}" for n in range(6, 13)] + ["Entry Test", "CSS", "Job Test Preparation"]
+CLASS_SEP = " | "         # a person can be in several classes: "Class 9 | Entry Test"
+ROLL_PREFIX = {"student": "STU", "teacher": "TCH"}  # automatic numbers: STU-101, STU-102 ... and TCH-101 ...
 SQLITE_FILE = Path(__file__).with_name("qwizly.db")
 
 st.set_page_config(page_title="Qwizly - Learn. Play. Win.", page_icon="🎯", layout="wide",
@@ -176,6 +178,8 @@ NEW_COLUMNS = {
                 "closes": "BIGINT NOT NULL DEFAULT 0", "mix_options": "INTEGER NOT NULL DEFAULT 0",
                 "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0"},
     "questions": {"image": "TEXT NOT NULL DEFAULT ''"},
+    "categories": {"classes": "TEXT NOT NULL DEFAULT ''", "students": "TEXT NOT NULL DEFAULT ''"},  # both empty: everyone
+    "notices": {"image": "TEXT NOT NULL DEFAULT ''"},
     "attempts": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
                  "flags": "TEXT NOT NULL DEFAULT '[]'", "watch": "INTEGER NOT NULL DEFAULT 0",
                  "away": "INTEGER NOT NULL DEFAULT 0"},
@@ -199,6 +203,36 @@ def upgrade(run, is_pg):
                 if name == "total_marks":
                     run("UPDATE results SET total_marks=correct+wrong+skipped, marks=score*(correct+wrong+skipped)/100")
     run("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_roll ON users(LOWER(roll_no)) WHERE roll_no<>''")
+    fill_roll_numbers(run)
+
+
+def new_rolls(run, role, amount=1, skip=()):
+    """The next free automatic numbers. The counter row is locked until the transaction ends, so no number is given twice."""
+    prefix = ROLL_PREFIX[role]
+    key = f"last_roll_{prefix}"
+    run("INSERT INTO settings(k, v) VALUES(?, '100') ON CONFLICT DO NOTHING", key)
+    run("UPDATE settings SET v=v WHERE k=?", key)
+    last = int(run("SELECT v FROM settings WHERE k=?", key).fetchone()[0])
+    taken = {x[0] for x in run("SELECT LOWER(roll_no) FROM users WHERE LOWER(roll_no) LIKE ?", prefix.lower() + "-%").fetchall()}
+    taken |= {x.lower() for x in skip}
+    out = []
+    while len(out) < amount:
+        last += 1
+        if f"{prefix}-{last}".lower() not in taken:
+            out.append(f"{prefix}-{last}")
+    run("UPDATE settings SET v=? WHERE k=?", str(last), key)
+    return out
+
+
+def fill_roll_numbers(run):
+    """Students and teachers saved without a number get one, oldest account first. Existing numbers never change."""
+    for role in ROLL_PREFIX:
+        ids = [x[0] for x in run("SELECT id FROM users WHERE role=? AND roll_no='' ORDER BY created_at, id", role).fetchall()]
+        pairs = list(zip(ids, new_rolls(run, role, len(ids)))) if ids else []
+        for i in range(0, len(pairs), 200):  # one statement for 200 people, because each trip to the server takes time
+            part = pairs[i:i + 200]
+            run(f"UPDATE users SET roll_no=CASE id {'WHEN ? THEN ? ' * len(part)}ELSE roll_no END "
+                f"WHERE id IN ({','.join('?' * len(part))})", *(v for pair in part for v in pair), *(uid for uid, _ in part))
 
 
 class PgPool:
@@ -444,8 +478,6 @@ def check_person(name, email, roll):
         return "Roll No can only have letters, numbers, dot, dash and underscore."
     if email and not valid_email(email):
         return "Enter a valid email address."
-    if not roll and not email:
-        return "Enter a Roll No or an email."
     return None
 
 
@@ -458,8 +490,8 @@ def login_name(user):
     return user["roll_no"] or real_email(user)
 
 
-def sign_up(name, email, password, class_name, roll=""):
-    """Create a student. Returns (user_id, error)."""
+def sign_up(name, email, password, class_name, roll="", role="student"):
+    """Create a student or teacher. An empty roll gets the next automatic number. Returns (user_id, error)."""
     name, email, roll = " ".join(name.split()), email.strip().lower(), roll.strip()
     error = check_person(name, email, roll)
     if error:
@@ -469,9 +501,11 @@ def sign_up(name, email, password, class_name, roll=""):
     taken = "This Roll No or email already has an account. Please log in."
     if email and email == str(secret("ADMIN_EMAIL")).strip().lower():
         return None, taken
-    uid = new_id()
-    made = execute("INSERT INTO users(id, name, email, roll_no, class_name, pw, created_at) VALUES(?,?,?,?,?,?,?) "
-                   "ON CONFLICT DO NOTHING", uid, name, email or "#" + uid, roll, class_name.strip(), hash_pw(password), now())
+    uid, hashed = new_id(), hash_pw(password)
+    with tx() as run:
+        roll = roll or new_rolls(run, role)[0]
+        made = run("INSERT INTO users(id, name, email, roll_no, class_name, role, pw, created_at) VALUES(?,?,?,?,?,?,?,?) "
+                   "ON CONFLICT DO NOTHING", uid, name, email or "#" + uid, roll, class_name.strip(), role, hashed, now()).rowcount
     return (uid, None) if made else (None, taken)
 
 
@@ -499,8 +533,9 @@ def google_user(email, name):
     email = email.strip().lower()
     user = one("SELECT * FROM users WHERE email=?", email)
     if not user:
-        execute("INSERT INTO users(id, name, email, class_name, verified, created_at) VALUES(?,?,?,?,1,?) "
-                "ON CONFLICT DO NOTHING", new_id(), (name or email.split("@")[0])[:60], email, "", now())
+        with tx() as run:
+            run("INSERT INTO users(id, name, email, roll_no, verified, created_at) VALUES(?,?,?,?,1,?) ON CONFLICT DO NOTHING",
+                new_id(), (name or email.split("@")[0])[:60], email, new_rolls(run, "student")[0], now())
         user = one("SELECT * FROM users WHERE email=?", email)
     elif not user["verified"]:
         # Someone may have signed up with an email they do not own: the real owner takes over.
@@ -668,9 +703,31 @@ def quiz_state(quiz):
     return "ended" if quiz["closes"] and now() >= quiz["closes"] else "open"
 
 
+def split_classes(class_name):
+    """'Class 9 | Entry Test' -> ['Class 9', 'Entry Test']"""
+    return [c.strip() for c in class_name.split(CLASS_SEP) if c.strip()]
+
+
+def join_classes(names):
+    return CLASS_SEP.join(dict.fromkeys(n for n in names if n))
+
+
 def for_class(classes, class_name):
-    """Is a paper for this class? An empty list means every class."""
-    return not classes or class_name.strip().casefold() in [c.casefold() for c in json.loads(classes)]
+    """Is a paper for one of this person's classes? An empty list means every class."""
+    mine = {c.casefold() for c in split_classes(class_name)}
+    return not classes or any(c.casefold() in mine for c in json.loads(classes))
+
+
+def in_audience(classes, students, person):
+    """May this person see a category? It is for everyone, or for the chosen classes and the chosen students."""
+    if not classes and not students:
+        return True
+    return person["id"] in json.loads(students or "[]") or bool(classes and for_class(classes, person["class_name"]))
+
+
+def paper_is_for(quiz, person):
+    """The category and the paper must both be for this student. `quiz` comes with cat_classes and cat_students."""
+    return in_audience(quiz["cat_classes"], quiz["cat_students"], person) and for_class(quiz["classes"], person["class_name"])
 
 
 def make_questions(quiz, bank):
@@ -698,9 +755,10 @@ def start_attempt(uid, quiz_id):
     old = open_attempt(uid)
     if old and now() >= old["deadline"]:  # a forgotten quiz must not block the next one
         finish_attempt(uid)
-    quiz = one("SELECT q.* FROM quizzes q JOIN categories c ON c.id=q.category_id WHERE q.id=? AND c.active=1", quiz_id)
-    who = one("SELECT class_name, role FROM users WHERE id=?", uid)
-    if quiz and quiz_state(quiz) == "open" and (who["role"] != "student" or for_class(quiz["classes"], who["class_name"])):
+    quiz = one("SELECT q.*, c.classes AS cat_classes, c.students AS cat_students FROM quizzes q "
+               "JOIN categories c ON c.id=q.category_id WHERE q.id=? AND c.active=1", quiz_id)
+    who = one("SELECT id, class_name, role FROM users WHERE id=?", uid)
+    if quiz and quiz_state(quiz) == "open" and (who["role"] != "student" or paper_is_for(quiz, who)):
         used = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=?", uid, quiz_id)["n"]
         chosen = make_questions(quiz, rows("SELECT id, question, options, correct, explanation, image FROM questions "
                                            "WHERE quiz_id=? ORDER BY pos, id", quiz_id))
@@ -846,9 +904,11 @@ def period_start(period):
 def leaderboard(period, class_name=""):
     board = rows("""SELECT u.id, u.name, u.class_name, SUM(r.xp) AS xp, AVG(r.score) AS score
                     FROM results r JOIN users u ON u.id=r.user_id
-                    WHERE r.submitted_at>=? AND u.role='student' AND u.banned=0 AND (?='' OR u.class_name=?)
+                    WHERE r.submitted_at>=? AND u.role='student' AND u.banned=0
                     GROUP BY u.id, u.name, u.class_name HAVING SUM(r.xp)>0
-                    ORDER BY SUM(r.xp) DESC, AVG(r.score) DESC, u.name""", period_start(period), class_name, class_name)
+                    ORDER BY SUM(r.xp) DESC, AVG(r.score) DESC, u.name""", period_start(period))
+    if class_name:
+        board = [b for b in board if class_name in split_classes(b["class_name"])]
     for n, row in enumerate(board, 1):
         row.update(rank=n, xp=int(row["xp"]), score=round(float(row["score"])))
     return board
@@ -860,7 +920,7 @@ def can_edit(user, quiz):
 
 
 def staff_quizzes(user):
-    sql = """SELECT q.*, c.title AS category, c.icon, (SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank,
+    sql = """SELECT q.*, c.title AS category, c.icon, COALESCE(c.classes,'') AS cat_classes, COALESCE(c.students,'') AS cat_students, (SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank,
              (SELECT COUNT(*) FROM results r WHERE r.quiz_id=q.id) AS plays
              FROM quizzes q LEFT JOIN categories c ON c.id=q.category_id"""
     if user["role"] == "admin":
@@ -910,10 +970,14 @@ def save_classes(names):
     execute("INSERT INTO settings(k, v) VALUES('classes', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", json.dumps(names))
 
 
-def tidy_classes(names):
+def clean_class(name):
+    return " ".join(str(name or "").replace(CLASS_SEP.strip(), " ").split())[:60]
+
+
+def tidy_classes(names, known=None):
     """Clean typed class names, and use the spelling that exists already ('class 9' -> 'Class 9')."""
-    known = {c.casefold(): c for c in class_names()}
-    names = [" ".join(str(n or "").split())[:60] for n in names]
+    known = {c.casefold(): c for c in (known or class_names())}
+    names = [clean_class(n) for n in names]
     return list(dict.fromkeys(known.get(n.casefold(), n) for n in names if n))
 
 
@@ -926,9 +990,30 @@ def remember_classes(names):
 
 
 def class_names(extra=()):
-    used = [x["class_name"] for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' AND role='student' "
-                                          "ORDER BY class_name")]
+    used = [c for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' ORDER BY class_name")
+            for c in split_classes(x["class_name"])]
     return list(dict.fromkeys(saved_classes() + used + list(extra)))
+
+
+def class_counts():
+    """{class: number of students}. A student of two classes counts in both; '' holds students without a class."""
+    out = {}
+    for x in rows("SELECT class_name, COUNT(*) AS n FROM users WHERE role='student' GROUP BY class_name ORDER BY class_name"):
+        for c in split_classes(x["class_name"]) or [""]:
+            out[c] = out.get(c, 0) + x["n"]
+    return out
+
+
+def replace_class(run, old, new, only_students=False, keep=False):
+    """Change one class of everybody who is in it, and leave their other classes. Returns the number of people."""
+    sql, moved = " AND role='student'" if only_students else "", 0
+    for (text,) in run("SELECT DISTINCT class_name FROM users WHERE 1=1" + sql).fetchall():
+        names = split_classes(text)
+        if old in names or (not old and not names):
+            names = [n for c in names for n in ([c, new] if c == old and keep else [new] if c == old else [c])] or [new]
+            if join_classes(names) != text:  # people who are in both classes already are not counted
+                moved += run("UPDATE users SET class_name=? WHERE class_name=?" + sql, join_classes(names), text).rowcount
+    return moved
 
 
 def copy_paper(user, quiz_id):
@@ -1636,9 +1721,9 @@ def picture_data(url, image_id):
     return found["data"] if found else ""
 
 
-def picture_html(image_id):
+def picture_html(image_id, alt="Picture for this question"):
     data = picture_data(secret("DATABASE_URL"), image_id) if image_id else ""
-    return f'<img class="q-pic" src="{esc(data)}" alt="Picture for this question">' if data else ""
+    return f'<img class="q-pic" src="{esc(data)}" alt="{esc(alt)}">' if data else ""
 
 
 def go(page, **extra):
@@ -1746,7 +1831,7 @@ def auth_forms(ss, mode):
 
     if mode == "login":
         with st.form("login"):
-            email = st.text_input("Roll No or Email", max_chars=200, placeholder="For example: STU-101")
+            email = st.text_input("Roll No, Teacher ID or Email", max_chars=200, placeholder="For example: STU-101")
             password = st.text_input("Password", type="password", max_chars=200)
             remember = st.checkbox(f"Remember me for {REMEMBER_DAYS} days", help="Do not use this on a shared computer.")
             sent = st.form_submit_button("Continue", type="primary", width="stretch")
@@ -1775,20 +1860,21 @@ def auth_forms(ss, mode):
     elif mode == "signup":
         with st.form("signup"):
             name = st.text_input("Name", max_chars=80)
-            roll = st.text_input("Roll No", max_chars=40, placeholder="For example: STU-101")
-            email = st.text_input("Email (optional if you have a Roll No)", max_chars=200)
+            email = st.text_input("Email (optional)", max_chars=200)
             password = st.text_input("Password (6 or more characters)", type="password", max_chars=200)
             again = st.text_input("Confirm password", type="password", max_chars=200)
-            class_name = st.selectbox("Class", class_names(), index=None, placeholder="Choose your class")
+            classes = st.multiselect("Class (you can choose more than one)", class_names(), placeholder="Choose your class")
+            st.caption("You get your Roll No automatically after you sign up.")
             sent = st.form_submit_button("Sign Up", type="primary", width="stretch")
         if sent:
-            uid, error = ((None, "Choose your class.") if not class_name else
+            uid, error = ((None, "Choose your class.") if not classes else
                           (None, "The two passwords are not the same.") if password != again else
-                          sign_up(name, email, password, class_name, roll))
+                          sign_up(name, email, password, join_classes(classes)))
             if error:
                 st.error(error)
             else:
                 begin_session(uid)
+                ss.show_roll = True
                 st.rerun()
         st.button("Already have an account? **Log in**", type="tertiary", on_click=lambda: ss.update(auth="login"))
 
@@ -1828,7 +1914,7 @@ def auth_forms(ss, mode):
 # ------------------------------------------------------------------ student screens
 def live_quizzes(user):
     """Papers this student can see, each with a group: open, done, upcoming or missed."""
-    found = rows("""SELECT q.*, c.title AS category, c.icon, COALESCE(b.n,0) AS bank, COALESCE(p.n,0) AS plays
+    found = rows("""SELECT q.*, c.title AS category, c.icon, c.classes AS cat_classes, c.students AS cat_students, COALESCE(b.n,0) AS bank, COALESCE(p.n,0) AS plays
                     FROM quizzes q JOIN categories c ON c.id=q.category_id
                     LEFT JOIN (SELECT quiz_id, COUNT(*) AS n FROM questions GROUP BY quiz_id) b ON b.quiz_id=q.id
                     LEFT JOIN (SELECT quiz_id, COUNT(*) AS n FROM results GROUP BY quiz_id) p ON p.quiz_id=q.id
@@ -1843,10 +1929,10 @@ def live_quizzes(user):
         q["last_result"] = tries[-1]["id"] if tries else None
         state = quiz_state(q)
         full = q["max_attempts"] and q["used"] >= q["max_attempts"]
-        if user["role"] == "student" and not for_class(q["classes"], user["class_name"]):
+        if user["role"] == "student" and not paper_is_for(q, user):
             if not tries:
                 continue
-            full = True  # a paper of the old class: the result stays, but it cannot be taken again
+            full = True  # not for this student any more: the result stays, but it cannot be taken again
         q["group"] = ("done" if full else state if state in ("open", "upcoming") else "done" if q["used"] else "missed")
         out.append(q)
     return out
@@ -1918,8 +2004,8 @@ def quiz_cards(user, quizzes, where):
 def notices_html(user):
     found = rows("SELECT * FROM notices WHERE (expires=0 OR expires>?) ORDER BY created_at DESC LIMIT 30", now())
     found = [n for n in found if not n["class_name"] or user["role"] != "student" or
-             n["class_name"].casefold() == user["class_name"].casefold()]
-    return "".join(f'<div class="q-note"><div class="q-name">{esc(n["title"])}</div>'
+             n["class_name"].casefold() in [c.casefold() for c in split_classes(user["class_name"])]]
+    return "".join(f'<div class="q-note"><div class="q-name">{esc(n["title"])}</div>{picture_html(n["image"], n["title"])}'
                    f'<div class="q-body">{esc(n["body"])}</div><div class="q-meta">{when(n["created_at"])}</div></div>' for n in found[:3])
 
 
@@ -1937,6 +2023,8 @@ def home_page(user):
     streak = live_streak(user)
     fire = f'<span class="q-tag q-Medium">{streak} day streak</span>' if streak else ""
     banner(f'Hello, {esc(user["name"].split()[0])}!', "Ready to test your knowledge today?<br>" + ur("آج پڑھائی جاری رکھیں"), fire)
+    if st.session_state.get("show_roll"):
+        st.success(f"Your Roll No is **{md(user['roll_no'])}**. Write it down: you can log in with it. It is also in your Profile.")
     notes = notices_html(user)
     if notes:
         st.html(notes)
@@ -1961,7 +2049,8 @@ def home_page(user):
     if s["taken"]:
         st.button(":material/fitness_center: Practise my mistakes", key="practise_home", width="stretch", on_click=start_practice, args=(user,))
     st.subheader("Categories")
-    cats = rows("SELECT * FROM categories WHERE active=1 ORDER BY sort_order, title")
+    cats = [c for c in rows("SELECT * FROM categories WHERE active=1 ORDER BY sort_order, title")
+            if user["role"] != "student" or in_audience(c["classes"], c["students"], user)]
     for i in range(0, len(cats), 3):
         with st.container(key=f"row_cats{i}"):
             for col, c in zip(st.columns(3), cats[i:i + 3]):
@@ -2304,9 +2393,10 @@ def review_page(user):
 def leaderboard_page(user):
     banner("Leaderboard", "Top Performers", person="Pilot")
     period = st.radio("Period", ["Weekly", "Monthly", "All Time"], horizontal=True, label_visibility="collapsed")
-    mine = user["role"] == "student" and user["class_name"] and st.radio(
-        "Students", ["Everyone", "My class"], horizontal=True, label_visibility="collapsed") == "My class"
-    board = leaderboard(period, user["class_name"] if mine else "")
+    mine = split_classes(user["class_name"]) if user["role"] == "student" else []
+    group = st.radio("Students", [""] + mine, horizontal=True, label_visibility="collapsed",
+                     format_func=lambda c: c or "Everyone") if mine else ""
+    board = leaderboard(period, group)
     if not board:
         st.info("No XP earned in this period yet. Play a quiz and take the first place!")
         return
@@ -2421,15 +2511,14 @@ def edit_profile(user):
     with st.expander("Edit profile"):
         with st.form("profile"):
             name = st.text_input("Name", user["name"], max_chars=80)
-            options = class_names([user["class_name"]] if user["class_name"] else [])
-            class_name = st.selectbox("Class", options, index=options.index(user["class_name"]) if user["class_name"] else None,
-                                      placeholder="Choose your class") or ""
+            mine = split_classes(user["class_name"])
+            classes = st.multiselect("Class (you can choose more than one)", class_names(mine), mine, placeholder="Choose your class")
             if st.form_submit_button("Save", type="primary"):
                 name = " ".join(name.split())
                 if len(name) < 2:
                     st.error("Enter your name.")
                 else:
-                    execute("UPDATE users SET name=?, class_name=? WHERE id=?", name, class_name, user["id"])
+                    execute("UPDATE users SET name=?, class_name=? WHERE id=?", name, join_classes(classes), user["id"])
                     flash("Profile saved.")
                     st.rerun()
 
@@ -2577,7 +2666,9 @@ def icon_data(upload):
 
 
 def category_form(cat, next_order=1):
-    c = cat or {"id": "new", "title": "", "icon": "📘", "image": "", "sort_order": next_order, "active": 1}
+    c = cat or {"id": "new", "title": "", "icon": "📘", "image": "", "sort_order": next_order, "active": 1, "classes": "", "students": ""}
+    people = {u["id"]: u for u in rows("SELECT id, name, roll_no, class_name FROM users WHERE role='student' ORDER BY class_name, roll_no, name")}
+    old_classes, old_students = json.loads(c["classes"] or "[]"), json.loads(c["students"] or "[]")
     with st.form(f"cat_{c['id']}", clear_on_submit=not cat):
         title = st.text_input("Category name", c["title"], max_chars=60, placeholder="For example: Computer Science")
         a, b = st.columns(2)
@@ -2586,6 +2677,12 @@ def category_form(cat, next_order=1):
         order = b.number_input("Display order", 0, 999, int(c["sort_order"]))
         upload = st.file_uploader("Your own icon image (optional)", type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove icon image") if c["image"] else False
+        st.markdown("**Who can see this category and its papers?**")
+        classes = st.multiselect("Classes", class_names(old_classes), old_classes, placeholder="Choose classes")
+        students = st.multiselect("Single students", list(dict.fromkeys(list(people) + old_students)), old_students, placeholder="Search by name or Roll No",
+                                  format_func=lambda i: " - ".join(filter(None, [people[i]["name"], people[i]["roll_no"], people[i]["class_name"]]))
+                                  if i in people else "Deleted student")
+        st.caption("Leave both empty to show it to every student. You can change this at any time.")
         active = st.checkbox("Show to students", bool(c["active"]))
         sent = st.form_submit_button("Save changes" if cat else ":material/add: Add category", type="primary", width="stretch")
     if not sent:
@@ -2596,14 +2693,21 @@ def category_form(cat, next_order=1):
     if error:
         st.error(error)
         return
-    values = (title.strip(), icon, image, int(order), int(active))
+    values = (title.strip(), icon, image, int(order), int(active), json.dumps(classes) if classes else "",
+              json.dumps(students) if students else "")
     if cat:
-        execute("UPDATE categories SET title=?, icon=?, image=?, sort_order=?, active=? WHERE id=?", *values, cat["id"])
+        execute("UPDATE categories SET title=?, icon=?, image=?, sort_order=?, active=?, classes=?, students=? WHERE id=?", *values, cat["id"])
         st.session_state.pop("edit_cat", None)
     else:
-        execute("INSERT INTO categories(title, icon, image, sort_order, active, id) VALUES(?,?,?,?,?,?)", *values, new_id())
+        execute("INSERT INTO categories(title, icon, image, sort_order, active, classes, students, id) VALUES(?,?,?,?,?,?,?,?)", *values, new_id())
     flash("Category saved." if cat else "Category added.")
     st.rerun()
+
+
+def audience_text(classes, students):
+    """'for Class 9, 3 single students', or '' when everyone can see it."""
+    names, people = json.loads(classes or "[]"), json.loads(students or "[]")
+    return "only for " + ", ".join(names + ([count(len(people), "single student")] if people else [])) if names or people else ""
 
 
 def delete_category(cat_id):
@@ -2632,7 +2736,8 @@ def admin_categories(user):
                 icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
                 state = '<span class="q-tag q-Easy">Visible</span>' if c["active"] else '<span class="q-tag q-off">Hidden</span>'
                 st.html(f'<div class="q-head"><div class="q-tile">{icon}</div><div><div class="q-name">{esc(c["title"])}'
-                        f'{state}</div><div class="q-meta">{c["quizzes"]} paper{"" if c["quizzes"] == 1 else "s"}</div></div></div>')
+                        f'{state}</div><div class="q-meta">'
+                        f'{facts_html([count(c["quizzes"], "paper"), audience_text(c["classes"], c["students"]) or "for every student"])}</div></div></div>')
                 with st.container(key=f"tabs_cat_{c['id']}"):
                     x, y, z = st.columns(3)
                     editing = st.session_state.get("edit_cat") == c["id"]
@@ -2898,6 +3003,8 @@ def admin_papers(user):
             more = [q["test_type"], f"+{num(q['marks'])}" + (f" / -{num(q['minus'])}" if q["minus"] else "") + " per question",
                     count(q["max_attempts"], "attempt") + " each" if q["max_attempts"] else "no attempt limit"]
             more += ["for " + ", ".join(json.loads(q["classes"]))] if q["classes"] else []
+            limit = audience_text(q["cat_classes"], q["cat_students"])
+            more += ["category " + limit] if limit else []
             more += ["counts leaving the page"] if q["watch"] else []
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
@@ -3107,7 +3214,7 @@ def admin_results(user):
                  "WHERE r.quiz_id=? ORDER BY r.submitted_at", quiz["id"])
     missing = [x for x in rows("SELECT id, roll_no, name, class_name FROM users WHERE role='student' AND banned=0 AND id NOT IN "
                                "(SELECT user_id FROM results WHERE quiz_id=?) ORDER BY class_name, roll_no, name", quiz["id"])
-               if for_class(quiz["classes"], x["class_name"])]
+               if paper_is_for(quiz, x)]
     if not found:
         st.html('<div class="q-empty">Nobody has taken this paper yet.</div>')
         missing_list(quiz, missing)
@@ -3205,11 +3312,14 @@ def admin_analytics(user):
     left, right = st.columns(2)
     with left, st.container(border=True, key="card_classes"):
         st.subheader("Classes")
-        found = rows("SELECT u.class_name, COUNT(DISTINCT u.id) AS people, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
-                     "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own +
-                     " GROUP BY u.class_name ORDER BY AVG(r.score) DESC", *args)
-        st.html(bars([(f["class_name"] or "No class", float(f["score"]), f"{count(f['people'], 'student')}, {count(f['n'], 'attempt')}")
-                      for f in found]))
+        groups = {}
+        for f in rows("SELECT u.id, u.class_name, COUNT(*) AS n, SUM(r.score) AS total FROM results r "
+                      "JOIN users u ON u.id=r.user_id WHERE u.role='student'" + own + " GROUP BY u.id, u.class_name", *args):
+            for c in split_classes(f["class_name"]) or ["No class"]:  # a student of two classes counts in both
+                g = groups.setdefault(c, {"people": 0, "n": 0, "total": 0})
+                g["people"], g["n"], g["total"] = g["people"] + 1, g["n"] + f["n"], g["total"] + float(f["total"])
+        st.html(bars(sorted(((c, g["total"] / g["n"], f"{count(g['people'], 'student')}, {count(g['n'], 'attempt')}")
+                             for c, g in groups.items()), key=lambda x: -x[1])))
     with right, st.container(border=True, key="card_students"):
         st.subheader("Top students")
         found = rows("SELECT u.name, u.roll_no, u.class_name, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
@@ -3265,7 +3375,9 @@ def delete_user(uid, admin_id):
 
 
 def set_role(uid, role):
-    execute("UPDATE users SET role=? WHERE id=?", role, uid)
+    with tx() as run:
+        run("UPDATE users SET role=? WHERE id=?", role, uid)
+        fill_roll_numbers(run)
     flash("Role changed.")
 
 
@@ -3291,14 +3403,15 @@ def read_students(name, data):
         return [], ["The file could not be read. Please use the template."]
     where = {re.sub(r"[^a-z]", "", str(c).lower()): c for c in df.columns}
     cols = {key: next((where[h] for h in heads if h in where), None) for key, heads in STUDENT_HEADS.items()}
-    if not cols["name"] or not (cols["roll_no"] or cols["email"]):
-        return [], ["The first row must have the headings roll_no and name. Please use the template."]
-    good, problems = [], []
+    if not cols["name"]:
+        return [], ["The first row must have the heading name. Please use the template."]
+    good, problems, known = [], [], class_names()
     for n, line in enumerate(df.fillna("").to_dict("records"), 2):
         x = {k: " ".join(str(line[c]).split()) if c else "" for k, c in cols.items()}
         if not any(x.values()):
             continue
         x["email"] = x["email"].lower()
+        x["class_name"] = join_classes(tidy_classes(re.split(r"[,،;|]", x["class_name"]), known))
         error = check_person(x["name"], x["email"], x["roll_no"])
         if not error and x["password"] and len(x["password"]) < MIN_PASSWORD:
             error = f"Password must be at least {MIN_PASSWORD} characters."
@@ -3316,48 +3429,67 @@ def import_students(people):
     added, problems = [], []
     boss = str(secret("ADMIN_EMAIL")).strip().lower()
     with tx() as run:
+        # without a Roll No or email in the list, the same list uploaded twice would add everybody twice
+        have = {(x[0].casefold(), x[1].casefold()) for x in run("SELECT name, class_name FROM users WHERE role='student'").fetchall()}
+        rolls = iter(new_rolls(run, "student", sum(not x["roll_no"] for x in people), [x["roll_no"] for x in people]))
         for x, password, hashed in ready:
-            uid = new_id()
+            uid, who = new_id(), (x["name"].casefold(), x["class_name"].casefold())
+            if not x["roll_no"] and not x["email"] and who in have:
+                problems.append(f"Row {x['row']}: {x['name']} is in this class already. Write a roll_no if this is another student")
+                continue
+            have.add(who)
+            label = x["roll_no"] or x["email"]
+            x["roll_no"] = x["roll_no"] or next(rolls)
             if x["email"] and x["email"] == boss or not run(
                     "INSERT INTO users(id, name, email, roll_no, class_name, pw, created_at) VALUES(?,?,?,?,?,?,?) "
                     "ON CONFLICT DO NOTHING", uid, x["name"], x["email"] or "#" + uid, x["roll_no"], x["class_name"], hashed,
                     now()).rowcount:
-                problems.append(f"Row {x['row']}: {x['roll_no'] or x['email']} already has an account")
+                problems.append(f"Row {x['row']}: {label} already has an account")
             else:
                 added.append({"Roll No": x["roll_no"], "Name": x["name"], "Class": x["class_name"], "Email": x["email"],
                               "Password": password})
     return added, problems
 
 
-def add_student_form():
-    ver = st.session_state.get("student_no", 0)
-    with st.form("add_student"):
+def add_person_form(role):
+    """Add one student or one teacher."""
+    ss = st.session_state
+    word = "Teacher ID" if role == "teacher" else "Roll No"
+    if ss.get("added"):
+        st.success(ss.pop("added"))
+    ver = ss.get("student_no", 0)
+    key = f"{role}_{ver}"
+    with st.form(f"add_{role}"):
         a, b = st.columns(2)
-        name = a.text_input("Name", max_chars=80, key=f"sn_{ver}")
-        roll = b.text_input("Roll No", max_chars=40, placeholder="For example: STU-101", key=f"sr_{ver}")
-        class_name = a.selectbox("Class", class_names(), index=None, placeholder="Choose, or type a new class", accept_new_options=True,
-                                 key=f"sc_{ver}")
-        email = b.text_input("Email (optional)", max_chars=200, key=f"se_{ver}")
-        password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{ver}")
-        sent = st.form_submit_button(":material/add: Add student", type="primary", width="stretch")
+        name = a.text_input("Name", max_chars=80, key=f"sn_{key}")
+        roll = b.text_input(f"{word} (leave empty for an automatic number)", max_chars=40, key=f"sr_{key}",
+                            placeholder=f"Automatic, like {ROLL_PREFIX[role]}-101")
+        classes = a.multiselect("Classes (one or more)", class_names(), placeholder="Choose, or type a new class", accept_new_options=True,
+                                key=f"sc_{key}")
+        email = b.text_input("Email (optional)", max_chars=200, key=f"se_{key}")
+        password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{key}")
+        sent = st.form_submit_button(f":material/add: Add {role}", type="primary", width="stretch")
+    if role == "teacher":
+        st.caption("A teacher logs in on the same page as students, and can create papers, see the results of these papers and post notices.")
     if sent:
-        class_name = "".join(tidy_classes([class_name]))
-        _, error = sign_up(name, email, password, class_name, roll)
+        classes = tidy_classes(classes)
+        uid, error = sign_up(name, email, password, join_classes(classes), roll, role)
         if error:
-            st.error(error.replace(" Please log in.", ""))
+            st.error(error.replace(" Please log in.", "").replace("Roll No", word))
         else:
-            remember_classes([class_name])
-            st.session_state.student_no = ver + 1
-            flash(f"{' '.join(name.split())} was added.")
+            remember_classes(classes)
+            ss.student_no = ver + 1
+            ss.added = f"{md(name)} was added. {word}: **{md(one('SELECT roll_no FROM users WHERE id=?', uid)['roll_no'])}**"
             st.rerun()
 
 
 def import_form():
     ss = st.session_state
-    st.write("Upload an Excel or CSV list. `roll_no` and `name` are needed. `class_name`, `password` and `email` are optional. "
-             "If a password is empty, a random one is made and you can download it here.")
-    sample = [{"roll_no": "STU-201", "name": "Student One", "class_name": "10th-A", "password": "", "email": ""},
-              {"roll_no": "STU-202", "name": "Student Two", "class_name": "10th-A", "password": "", "email": ""}]
+    st.write("Upload an Excel or CSV list. Only `name` is needed. If `roll_no` is empty, the student gets an automatic number. "
+             "If `password` is empty, a random one is made and you can download it here. "
+             "For more than one class, put a comma between them: `10th-A, Entry Test`.")
+    sample = [{"roll_no": "", "name": "Student One", "class_name": "10th-A", "password": "", "email": ""},
+              {"roll_no": "", "name": "Student Two", "class_name": "10th-A, Entry Test", "password": "", "email": ""}]
     st.download_button(":material/download: Download template", xlsx_bytes({"Students": sample}), "students_template.xlsx", XLSX)
     ver = ss.get("list_no", 0)
     upload = st.file_uploader("Student list", type=["xlsx", "csv"], key=f"list_{ver}")
@@ -3370,7 +3502,7 @@ def import_form():
             if st.button(f"Add {len(good)} students", type="primary", width="stretch", key="do_import"):
                 with st.spinner("Adding students..."):
                     ss.import_report = import_students(good)
-                    remember_classes(dict.fromkeys(x["class_name"] for x in good))
+                    remember_classes(dict.fromkeys(c for x in good for c in split_classes(x["class_name"])))
                 ss.list_no = ver + 1
                 st.rerun()
     if ss.get("import_report"):
@@ -3385,8 +3517,8 @@ def import_form():
 
 
 def rename_class(old, new):
-    """Changes the name everywhere: list, students, papers and notices."""
-    new = " ".join(new.split())
+    """Changes the name everywhere: list, people, papers, categories and notices."""
+    new = clean_class(new)
     if not new or new == old:
         flash("Write a new name first.")
         return
@@ -3396,21 +3528,23 @@ def rename_class(old, new):
     names = [new if c == old else c for c in saved_classes()]
     save_classes(names if new in names else names + [new])
     with tx() as run:
-        run("UPDATE users SET class_name=? WHERE class_name=?", new, old)
+        replace_class(run, old, new)
         run("UPDATE notices SET class_name=? WHERE class_name=?", new, old)
-        for q in dicts(run("SELECT id, classes FROM quizzes WHERE classes<>''")):
-            classes = json.loads(q["classes"])
-            if old in classes:
-                run("UPDATE quizzes SET classes=? WHERE id=?", json.dumps([new if c == old else c for c in classes]), q["id"])
+        for table in ("quizzes", "categories"):
+            for x in dicts(run(f"SELECT id, classes FROM {table} WHERE classes<>''")):
+                classes = json.loads(x["classes"])
+                if old in classes:
+                    run(f"UPDATE {table} SET classes=? WHERE id=?", json.dumps([new if c == old else c for c in classes]), x["id"])
     flash(f"{old} is now {new}.")
 
 
 def delete_class(name):
     # looked up again here, because a student may have joined since the page was drawn
-    if one("SELECT id FROM users WHERE class_name=? LIMIT 1", name):
-        flash("This class has students, so it was not deleted.")
-    elif any(name in json.loads(q["classes"]) for q in rows("SELECT classes FROM quizzes WHERE classes<>''")):
-        flash("A paper is made for this class, so it was not deleted.")
+    if any(name in split_classes(x["class_name"]) for x in rows("SELECT DISTINCT class_name FROM users")):
+        flash("This class has students or teachers, so it was not deleted.")
+    elif any(name in json.loads(x["classes"]) for x in rows("SELECT classes FROM quizzes WHERE classes<>'' UNION ALL "
+                                                           "SELECT classes FROM categories WHERE classes<>''")):
+        flash("A paper or category is made for this class, so it was not deleted.")
     else:
         save_classes([c for c in saved_classes() if c != name])
         flash("Class deleted.")
@@ -3427,7 +3561,7 @@ def admin_classes(user):
             sent = st.form_submit_button(":material/add: Add class", type="primary", width="stretch")
         if sent:
             have = {c.casefold() for c in class_names()}
-            names = list(dict.fromkeys(" ".join(n.split())[:60] for n in re.split("[,،]", typed) if n.strip()))
+            names = list(dict.fromkeys(filter(None, map(clean_class, re.split("[,،]", typed)))))
             new = [n for n in names if n.casefold() not in have]
             if new:
                 remember_classes(new)
@@ -3438,7 +3572,7 @@ def admin_classes(user):
             move_class_form()
     with right:
         names = class_names()
-        students = {x["class_name"]: x["n"] for x in rows("SELECT class_name, COUNT(*) AS n FROM users WHERE role='student' GROUP BY class_name")}
+        students = class_counts()
         st.subheader(f"Your classes ({len(names)})")
         for name in names:
             key = sha(name)[:12]
@@ -3460,8 +3594,7 @@ def admin_classes(user):
 def move_class_form():
     """For a new school year, or to correct the name of a class."""
     st.write("Move all students of one class to another class, for example at the start of a new year. Results do not change.")
-    have = {x["class_name"]: x["n"] for x in rows("SELECT class_name, COUNT(*) AS n FROM users WHERE role='student' "
-                                                  "GROUP BY class_name ORDER BY class_name")}
+    have = class_counts()
     if not have:
         st.info("There are no students yet.")
         return
@@ -3469,6 +3602,7 @@ def move_class_form():
         a, b = st.columns(2)
         old = a.selectbox("From", list(have), format_func=lambda c: f"{c or 'No class'} ({count(have.get(c, 0), 'student')})")
         new = b.selectbox("To", class_names(), index=None, placeholder="Choose, or type a new class", accept_new_options=True)
+        keep = st.checkbox("Also keep them in the old class", help="Use this to add a whole class to a second class, like Entry Test.")
         st.caption("Start with the highest class, so two classes do not get mixed.")
         sure = st.checkbox("Yes, I am sure")
         sent = st.form_submit_button("Move class", type="primary", width="stretch")
@@ -3478,8 +3612,9 @@ def move_class_form():
             st.error("Choose the new class and tick the box.")
             return
         remember_classes([new])
-        moved = execute("UPDATE users SET class_name=? WHERE role='student' AND class_name=?", new, old)
-        flash(f"{count(moved, 'student')} moved to {new}.")
+        with tx() as run:
+            moved = replace_class(run, old, new, only_students=True, keep=keep)
+        flash(f"{count(moved, 'student')} {'added' if keep else 'moved'} to {new}.")
         st.rerun()
 
 
@@ -3492,10 +3627,11 @@ def edit_user_form(u):
     with st.form(f"user_{u['id']}"):
         a, b = st.columns(2)
         name = a.text_input("Name", u["name"], max_chars=80, key=f"un_{u['id']}")
-        roll = b.text_input("Roll No", u["roll_no"], max_chars=40, key=f"ur_{u['id']}")
-        options = class_names([u["class_name"]] if u["class_name"] else [])
-        class_name = a.selectbox("Class", options, index=options.index(u["class_name"]) if u["class_name"] else None,
-                                 placeholder="Choose, or type a new class", accept_new_options=True, key=f"uc_{u['id']}")
+        roll = b.text_input("Teacher ID" if u["role"] == "teacher" else "Roll No", u["roll_no"], max_chars=40, key=f"ur_{u['id']}",
+                            help="If you empty this box, a new automatic number is given." if u["role"] in ROLL_PREFIX else None)
+        mine = split_classes(u["class_name"])
+        classes = a.multiselect("Classes (one or more)", class_names(mine), mine, placeholder="Choose, or type a new class",
+                                accept_new_options=True, key=f"uc_{u['id']}")
         email = b.text_input("Email", real_email(u), max_chars=200, key=f"ue_{u['id']}")
         password = a.text_input("New password (leave empty to keep the old one)", type="password", max_chars=200,
                                 key=f"up_{u['id']}_{st.session_state.get('pw_no', 0)}")
@@ -3503,8 +3639,10 @@ def edit_user_form(u):
     if not sent:
         return
     name, roll, email = " ".join(name.split()), roll.strip(), email.strip().lower()
-    class_name = "".join(tidy_classes([class_name]))
+    classes = tidy_classes(classes)
     error = check_person(name, email, roll)
+    if not error and not roll and not email and u["role"] not in ROLL_PREFIX:
+        error = "Enter a Roll No or an email."
     if not error and password and len(password) < MIN_PASSWORD:
         error = f"Password must be at least {MIN_PASSWORD} characters."
     if not error and one("SELECT id FROM users WHERE id<>? AND (email=? OR (roll_no<>'' AND LOWER(roll_no)=?))",
@@ -3514,13 +3652,14 @@ def edit_user_form(u):
         st.error(error)
         return
     with tx() as run:
+        roll = roll or (new_rolls(run, u["role"])[0] if u["role"] in ROLL_PREFIX else "")
         # a changed email must be proved again before Google login can use this account's password
         run("UPDATE users SET name=?, roll_no=?, class_name=?, email=?, verified=CASE WHEN email=? THEN verified ELSE 0 END "
-            "WHERE id=?", name, roll, class_name.strip(), email or "#" + u["id"], email or "#" + u["id"], u["id"])
+            "WHERE id=?", name, roll, join_classes(classes), email or "#" + u["id"], email or "#" + u["id"], u["id"])
         if password:
             run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=?", hash_pw(password), u["id"])
             run("DELETE FROM tokens WHERE user_id=?", u["id"])
-    remember_classes([class_name])
+    remember_classes(classes)
     st.session_state.pw_no = st.session_state.get("pw_no", 0) + 1
     flash("User saved." + (" Password changed." if password else ""))
     st.rerun()
@@ -3529,10 +3668,10 @@ def edit_user_form(u):
 def admin_users(user):
     page_head("Users", "Add students, import a class list, make teachers and manage accounts.",
          "طلباء کے اکاؤنٹس بنائیں، ترمیم کریں یا حذف کریں")
-    view = st.radio("Users", [":material/group: All users", ":material/add: Add student", ":material/upload: Import class list", ":material/restart_alt: Weekly reset"], horizontal=True,
+    view = st.radio("Users", [":material/group: All users", ":material/co_present: Teachers", ":material/add: Add student", ":material/person_add: Add teacher", ":material/upload: Import class list", ":material/restart_alt: Weekly reset"], horizontal=True,
                     label_visibility="collapsed", key="users_view")
-    if view.startswith(":material/add:"):
-        add_student_form()
+    if view.startswith((":material/add:", ":material/person_add:")):
+        add_person_form("teacher" if view.startswith(":material/person_add:") else "student")
         return
     if view.startswith(":material/upload:"):
         with st.container(border=True, key="card_import"):
@@ -3543,23 +3682,28 @@ def admin_users(user):
         st.write("The weekly board restarts by itself every Monday. Use this to restart it now.")
         confirm("Reset weekly leaderboard", "weekly", reset_weekly)
         return
+    teachers = view.startswith(":material/co_present:")
     a, b, c = st.columns(3)
     word = a.text_input("Search by name, Roll No or email").strip().lower()
-    classes = [x["class_name"] for x in rows("SELECT DISTINCT class_name FROM users WHERE class_name<>'' ORDER BY class_name")]
-    class_name = b.selectbox("Class", ["All"] + classes, key="class_filter")
-    role = c.selectbox("Role", ["All", "student", "teacher", "admin"], key="role_filter")
+    class_name = b.selectbox("Class", ["All"] + class_names(), key="class_filter")
+    role = "teacher" if teachers else c.selectbox("Role", ["All", "student", "teacher", "admin"], key="role_filter")
     like = f"%{word}%"
+    in_class = "%" + re.sub(r"([!%_])", r"!\1", CLASS_SEP + class_name + CLASS_SEP) + "%"
     found = rows("""SELECT u.*, (SELECT COUNT(*) FROM results r WHERE r.user_id=u.id) AS taken,
-                    (SELECT AVG(r.score) FROM results r WHERE r.user_id=u.id) AS average FROM users u
+                    (SELECT AVG(r.score) FROM results r WHERE r.user_id=u.id) AS average,
+                    (SELECT COUNT(*) FROM quizzes q WHERE q.created_by=u.id) AS papers FROM users u
                     WHERE (LOWER(u.name) LIKE ? OR u.email LIKE ? OR LOWER(u.roll_no) LIKE ?)
-                    AND (?='All' OR u.class_name=?) AND (?='All' OR u.role=?)
-                    ORDER BY u.class_name, u.roll_no, u.name LIMIT 300""", like, like, like, class_name, class_name, role, role)
+                    AND (?='All' OR ? || u.class_name || ? LIKE ? ESCAPE '!') AND (?='All' OR u.role=?)
+                    ORDER BY u.class_name, u.roll_no, u.name LIMIT 300""", like, like, like, class_name, CLASS_SEP, CLASS_SEP, in_class, role, role)
     st.caption(f"{len(found)} user(s) shown" + (". Search to find others." if len(found) == 300 else ""))
     if not found:
+        if teachers:
+            st.html('<div class="q-empty">No teachers here yet. Press Add teacher to make an account.</div>')
         return
-    st.dataframe(pd.DataFrame([{"Roll No": u["roll_no"], "Name": u["name"], "Class": u["class_name"],
+    st.dataframe(pd.DataFrame([{"Teacher ID" if teachers else "Roll No": u["roll_no"], "Name": u["name"], "Class": u["class_name"],
                                 "Email": real_email(u), "Role": u["role"], "Status": "Blocked" if u["banned"] else "Active",
-                                "Attempts": u["taken"], "Average %": round(float(u["average"]), 1) if u["taken"] else None}
+                                **({"Papers made": u["papers"]} if teachers else
+                                   {"Attempts": u["taken"], "Average %": round(float(u["average"]), 1) if u["taken"] else None})}
                                for u in found]), hide_index=True)
     people = {u["id"]: u for u in found}
     picked = st.selectbox("Manage user", list(people), index=None, placeholder="Choose a user", key="manage",
@@ -3631,26 +3775,49 @@ def delete_notice(user, notice_id):
     flash("Notice deleted.")
 
 
+def notice_form(user, notice=None):
+    """Write a new notice, or change a posted one."""
+    ss = st.session_state
+    n = notice or {"id": f"new{ss.get('notice_no', 0)}", "title": "", "body": "", "class_name": "", "expires": 0, "image": ""}
+    key = n["id"]
+    with st.form(f"notice_{key}"):
+        title = st.text_input("Title", n["title"], max_chars=100, placeholder="For example: Weekly test on Friday", key=f"nt_{key}")
+        body = st.text_area("Message (optional)", n["body"], max_chars=1000, key=f"nb_{key}")
+        if n["image"]:
+            st.html(picture_html(n["image"], n["title"]))
+        upload = st.file_uploader("Change the photo" if n["image"] else "Photo (optional)", type=["png", "jpg", "jpeg", "webp"], key=f"ni_{key}")
+        drop = st.checkbox("Remove the photo", key=f"nx_{key}") if n["image"] else False
+        a, b = st.columns(2)
+        options = ["All classes"] + class_names([n["class_name"]] if n["class_name"] else [])
+        class_name = a.selectbox("For", options, index=options.index(n["class_name"] or "All classes"), key=f"nc_{key}")
+        until = datetime.fromtimestamp(n["expires"] - 1, TZ).date() if n["expires"] else None
+        last = b.date_input("Show until (optional)", until, min_value=min(today(), until or today()), key=f"nd_{key}")
+        sent = st.form_submit_button("Save changes" if notice else ":material/campaign: Post notice", type="primary", width="stretch")
+    if not sent:
+        return
+    image, error = question_picture(upload) if upload else ("" if drop else n["image"], None)
+    if not title.strip():
+        error = "Write a title."
+    if error:
+        st.error(error)
+        return
+    values = (title.strip(), body.strip(), "" if class_name == "All classes" else class_name,
+              day_start(last + timedelta(days=1)) if last else 0, image)
+    if notice:
+        execute("UPDATE notices SET title=?, body=?, class_name=?, expires=?, image=? WHERE id=? AND (created_by=? OR ?='admin')",
+                *values, notice["id"], user["id"], user["role"])
+        ss.pop("edit_note", None)
+    else:
+        execute("INSERT INTO notices(title, body, class_name, expires, image, id, created_by, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                *values, new_id(), user["id"], now())
+        ss.notice_no = ss.get("notice_no", 0) + 1
+    flash("Notice saved." if notice else "Notice posted.")
+    st.rerun()
+
+
 def admin_notices(user):
     page_head("Notices", "Write a message for students. The newest 3 show on their home screen.", "طلباء کے لیے اعلانات")
-    ver = st.session_state.get("notice_no", 0)
-    with st.form("notice"):
-        title = st.text_input("Title", max_chars=100, placeholder="For example: Weekly test on Friday", key=f"nt_{ver}")
-        body = st.text_area("Message (optional)", max_chars=1000, key=f"nb_{ver}")
-        a, b = st.columns(2)
-        class_name = a.selectbox("For", ["All classes"] + class_names(), key=f"nc_{ver}")
-        last = b.date_input("Show until (optional)", None, min_value=today(), key=f"nd_{ver}")
-        sent = st.form_submit_button(":material/campaign: Post notice", type="primary", width="stretch")
-    if sent:
-        if not title.strip():
-            st.error("Write a title.")
-        else:
-            execute("INSERT INTO notices(id, title, body, class_name, created_by, created_at, expires) VALUES(?,?,?,?,?,?,?)", new_id(),
-                    title.strip(), body.strip(), "" if class_name == "All classes" else class_name, user["id"], now(),
-                    day_start(last + timedelta(days=1)) if last else 0)
-            st.session_state.notice_no = ver + 1
-            flash("Notice posted.")
-            st.rerun()
+    notice_form(user)
     found = rows("SELECT n.*, u.name AS writer FROM notices n LEFT JOIN users u ON u.id=n.created_by ORDER BY n.created_at DESC LIMIT 50")
     st.subheader(f"Posted notices ({len(found)})")
     if not found:
@@ -3660,10 +3827,18 @@ def admin_notices(user):
             over = n["expires"] and n["expires"] <= now()
             info = [n["class_name"] or "All classes", n["writer"] or "Staff", when(n["created_at"])]
             info += ["Shown until " + when(n["expires"] - 1).split(",")[0]] if n["expires"] else []
-            st.html(f'<div class="q-name">{esc(n["title"])}{'<span class="q-tag q-off">Ended</span>' if over else ""}</div>'
+            ended = '<span class="q-tag q-off">Ended</span>' if over else ""
+            st.html(f'<div class="q-name">{esc(n["title"])}{ended}</div>{picture_html(n["image"], n["title"])}'
                     f'<div class="q-body">{esc(n["body"])}</div><div class="q-meta">{facts_html(info)}</div>')
             if user["role"] == "admin" or n["created_by"] == user["id"]:
-                st.button(":material/delete: Delete", key=f"dn_{n['id']}", on_click=delete_notice, args=(user, n["id"]))
+                editing = st.session_state.get("edit_note") == n["id"]
+                with st.container(key=f"tabs_note_{n['id']}"):
+                    a, b = st.columns(2)
+                    a.button("Close" if editing else ":material/edit: Edit", key=f"en_{n['id']}", width="stretch", on_click=to,
+                             args=("notices",), kwargs={"edit_note": None if editing else n["id"]})
+                    b.button(":material/delete: Delete", key=f"dn_{n['id']}", width="stretch", on_click=delete_notice, args=(user, n["id"]))
+                if editing:
+                    notice_form(user, n)
 
 
 def admin_school(user):
