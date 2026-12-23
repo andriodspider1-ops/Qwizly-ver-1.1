@@ -361,6 +361,7 @@ UR = {
     ":material/workspace_premium: Download certificate": ":material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں",
     "Review Answers": "جوابات دیکھیں",
     ":material/fitness_center: Practise the questions I missed": ":material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں",
+    "You can see the correct answers after the paper closes.": "درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔",
     "You can review the answers after your last attempt, or when the paper closes.": "آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔",
     "Retake Quiz": "کوئز دوبارہ حل کریں",
     # answers
@@ -725,7 +726,8 @@ NEW_COLUMNS = {
     "quizzes": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
                 "max_attempts": "INTEGER NOT NULL DEFAULT 0", "opens": "BIGINT NOT NULL DEFAULT 0",
                 "closes": "BIGINT NOT NULL DEFAULT 0", "mix_options": "INTEGER NOT NULL DEFAULT 0",
-                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0},
+                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0,
+                "late_answers": "INTEGER NOT NULL DEFAULT 0"},  # 1: students see the correct answers only after the paper closes
     # kind: mcq, tf, blank or short. points: marks of this question, 0 means the paper's marks for each question
     "questions": {"image": "TEXT NOT NULL DEFAULT ''", "kind": "TEXT NOT NULL DEFAULT 'mcq'", "points": REAL0,
                   "chapter": "TEXT NOT NULL DEFAULT ''"},
@@ -1069,12 +1071,11 @@ def log_in(who, password):
     user = one("SELECT * FROM users WHERE " + ("email=?" if "@" in who else "LOWER(roll_no)=? AND roll_no<>''"), who)
     if user and user["locked_until"] > now():
         return None, t("Too many wrong tries. Please wait 10 minutes and try again.")
-    good = check_pw(password, user["pw"] if user else "")
-    if not good:
-        if user:
-            fails = user["fails"] + 1
-            execute("UPDATE users SET fails=?, locked_until=? WHERE id=?",
-                    0 if fails >= 8 else fails, now() + 600 if fails >= 8 else 0, user["id"])
+    # count the try first and in one step, so parallel guesses cannot pass the limit. A right password clears it again
+    if user and not execute("UPDATE users SET locked_until=CASE WHEN fails>=7 THEN ? ELSE 0 END, fails=CASE WHEN fails>=7 THEN 0 ELSE fails+1 END "
+                            "WHERE id=? AND locked_until<=?", now() + 600, user["id"], now()):
+        return None, t("Too many wrong tries. Please wait 10 minutes and try again.")
+    if not check_pw(password, user["pw"] if user else ""):
         return None, t("Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ")
     if user["banned"]:
         return None, t("This account is blocked. Please contact your admin.")
@@ -3158,6 +3159,8 @@ def start_box(user, q):
         rules.append(t("Your teacher marks the short answers. Your result is complete after that."))
     if q["pass_mark"]:
         rules.append(t("You need {percent} or more to pass.", percent=f"{num(q['pass_mark'])}%"))
+    if q["late_answers"]:
+        rules.append(t("You can see the correct answers after the paper closes."))
     if q["watch"]:
         rules.append(t("Your teacher can see how many times you leave this page during the quiz."))
     st.markdown("\n".join(f"- {r}" for r in rules))
@@ -3540,7 +3543,8 @@ def result_page(user):
             st.button(t(":material/fitness_center: Practise the questions I missed"), width="stretch", on_click=start_practice,
                       args=(user, r["quiz_id"]))
     else:
-        st.info(t("You can review the answers after your last attempt, or when the paper closes."))
+        st.info(t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
+                t("You can review the answers after your last attempt, or when the paper closes."))
     notes_after_quiz(user, r, answers_open)
     if quiz and quiz["group"] == "open":
         if st.button(t("Retake Quiz"), width="stretch"):
@@ -3720,18 +3724,23 @@ def review_html(detail, first=1, only_wrong=False):
 def review_open(quiz):
     """Correct answers stay hidden while the student can still retake a paper with limited attempts, now or after it opens again.
 
+    With late_answers they stay hidden until the paper is closed and nobody is still writing it.
     `quiz` is a row of live_quizzes, or None when the paper is gone. See also paused_papers."""
+    if quiz and quiz["late_answers"] and (quiz_state(quiz) in ("open", "upcoming") or
+                                          one("SELECT id FROM attempts WHERE quiz_id=? AND deadline>? LIMIT 1", quiz["id"], now())):
+        return False
     return not (quiz and quiz["max_attempts"] and quiz["group"] != "done")
 
 
 def paused_papers(user):
-    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left.
+    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left
+    or the paper shows its answers only after it closes.
 
     Their answers stay hidden too. A teacher often moves a paper to draft only to correct a question."""
     return {x["id"] for x in rows("SELECT q.id FROM results r JOIN quizzes q ON q.id=r.quiz_id LEFT JOIN categories c ON c.id=q.category_id "
-                                  "WHERE r.user_id=? AND q.max_attempts>0 AND (q.closes=0 OR q.closes>?) AND "
+                                  "WHERE r.user_id=? AND (q.max_attempts>0 OR q.late_answers=1) AND (q.closes=0 OR q.closes>?) AND "
                                   "(q.status='draft' OR (q.status='published' AND c.active=0)) "
-                                  "GROUP BY q.id, q.max_attempts HAVING COUNT(*)<q.max_attempts", user["id"], now())}
+                                  "GROUP BY q.id, q.max_attempts, q.late_answers HAVING COUNT(*)<q.max_attempts OR q.late_answers=1", user["id"], now())}
 
 
 def review_page(user):
@@ -4348,10 +4357,10 @@ def admin_categories(user):
 
 # ---- create paper
 PAPER_COLUMNS = ["title", "category_id", "difficulty", "test_type", "minutes", "question_count", "marks", "minus",
-                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark"]
+                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark", "late_answers"]
 NEW_PAPER = {"title": "", "category_id": "", "difficulty": "Easy", "test_type": "Daily", "minutes": 15, "question_count": 0,
              "marks": 1, "minus": 0, "max_attempts": 1, "opens": 0, "closes": 0, "randomize": 1, "mix_options": 1,
-             "classes": "", "watch": 0, "pass_mark": 0}
+             "classes": "", "watch": 0, "pass_mark": 0, "late_answers": 0}
 
 
 def paper_settings(q, key, names, user=None):
@@ -4400,6 +4409,9 @@ def paper_settings(q, key, names, user=None):
     mix = a.checkbox("Mix the question order", bool(q["randomize"]), key=f"px_{key}")
     mix_options = b.checkbox("Mix the option order", bool(q["mix_options"]), key=f"pq_{key}")
     watch = more.checkbox("Count how often a student leaves the page (students are told before they start)", bool(q["watch"]), key=f"pw_{key}")
+    late = more.checkbox("Show the correct answers only after the paper closes", bool(q["late_answers"]), key=f"pv_{key}",
+                         help="Students see their marks at once, but not the correct answers. Set a closing time above, or press Close in Papers. "
+                              "Until then the answers stay hidden.")
     new_category = " ".join(new_category.split())
     error = ("Enter a paper name." if not title.strip() else
              "Enter the new category name." if category == "new" and not new_category else
@@ -4407,7 +4419,7 @@ def paper_settings(q, key, names, user=None):
              "The closing time must be after the opening time." if opens and closes and closes <= opens else None)
     values = dict(zip(PAPER_COLUMNS, (title.strip(), category, level, kind, int(minutes), int(show), float(marks),
                                       float(minus), int(tries), opens, closes, int(mix), int(mix_options),
-                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark))))
+                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark), int(late))))
     error = error or (paper_error(user, values, q if "id" in q else None) if user else None)
     return values, new_category, error
 
@@ -5078,6 +5090,7 @@ def admin_papers(user):
             limit = audience_text(q["cat_classes"], q["cat_students"])
             more += ["category " + limit] if limit else []
             more += ["counts leaving the page"] if q["watch"] else []
+            more += ["answers shown after closing"] if q["late_answers"] else []
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
             main_facts = [q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
