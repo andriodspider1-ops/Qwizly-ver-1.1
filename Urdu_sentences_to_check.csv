@@ -1,0 +1,394 @@
+﻿English,Urdu
+Learn. Play. Win.,سیکھیں۔ کھیلیں۔ جیتیں۔
+Easy,آسان
+Medium,درمیانہ
+Hard,مشکل
+Daily,روزانہ
+Weekly,ہفتہ وار
+Monthly,ماہانہ
+All Time,شروع سے اب تک
+{type} test,{type} ٹیسٹ
+"{category}, {type} test",{category}، {type} ٹیسٹ
+Grade,گریڈ
+Grade {grade},گریڈ {grade}
+Pass,پاس
+Fail,فیل
+Waiting for marks,نمبر لگنے باقی ہیں
+{n} mark,{n} نمبر
+{n} marks,{n} نمبر
+{n} of {total},{total} میں سے {n}
+Picture for this question,اس سوال کی تصویر
+Student,طالب علم
+Scientist,سائنس دان
+Engineer,انجینئر
+Doctor,ڈاکٹر
+Teacher,استاد
+Pilot,پائلٹ
+Welcome Back!,خوش آمدید!
+Login to continue your learning journey,اپنی پڑھائی جاری رکھنے کے لیے لاگ اِن کریں
+Create your account,اپنا اکاؤنٹ بنائیں
+Join Qwizly and start earning XP,Qwizly میں شامل ہوں اور XP کمانا شروع کریں
+Reset password,نیا پاس ورڈ بنائیں
+We will email you a 6 digit code,ہم آپ کو ای میل پر 6 ہندسوں کا کوڈ بھیجیں گے
+What will you become?,آپ بڑے ہو کر کیا بنیں گے؟
+Every question you answer takes you one step closer.,ہر سوال کا جواب آپ کو منزل سے ایک قدم اور قریب کر دیتا ہے۔
+"Roll No, Teacher ID or Email",رول نمبر، ٹیچر آئی ڈی یا ای میل
+For example: STU-101,مثال: STU-101
+Password,پاس ورڈ
+Remember me for {n} days,مجھے {n} دن تک یاد رکھیں
+Do not use this on a shared computer.,اگر یہ کمپیوٹر دوسرے لوگ بھی استعمال کرتے ہیں تو اس پر نشان نہ لگائیں۔
+Continue,آگے بڑھیں
+Continue with Google,گوگل سے لاگ اِن کریں
+Forgot password?,پاس ورڈ بھول گئے؟
+Don't have an account? **Sign Up**,اکاؤنٹ نہیں ہے؟ **نیا اکاؤنٹ بنائیں**
+New student? Your school gives you a Roll No and password.,نئے طالب علم ہیں؟ رول نمبر اور پاس ورڈ آپ کو اسکول سے ملے گا۔
+App owner: add ADMIN_EMAIL and ADMIN_PASSWORD in the app secrets to open the admin panel.,ایپ کے مالک کے لیے: ایڈمن پینل کھولنے کے لیے ایپ کی خفیہ سیٹنگز (secrets) میں ADMIN_EMAIL اور ADMIN_PASSWORD لکھیں۔
+New accounts are made by the school. Please ask your admin.,نئے اکاؤنٹ اسکول بناتا ہے۔ براہِ کرم اپنے ایڈمن سے کہیں۔
+Back to login,لاگ اِن پر واپس جائیں
+Name,نام
+Email,ای میل
+Email (optional),ای میل (ضروری نہیں)
+Password (6 or more characters),پاس ورڈ (کم از کم 6 حروف یا ہندسے)
+New password (6 or more characters),نیا پاس ورڈ (کم از کم 6 حروف یا ہندسے)
+Confirm password,پاس ورڈ دوبارہ لکھیں
+Class (you can choose more than one),کلاس (آپ ایک سے زیادہ بھی چن سکتے ہیں)
+Choose your class,اپنی کلاس چنیں
+Choose your class.,اپنی کلاس چنیں۔
+You get your Roll No automatically after you sign up.,اکاؤنٹ بننے کے بعد آپ کو رول نمبر خود بخود مل جائے گا۔
+Sign Up,اکاؤنٹ بنائیں
+The two passwords are not the same.,دونوں پاس ورڈ ایک جیسے نہیں ہیں۔
+Already have an account? **Log in**,پہلے سے اکاؤنٹ ہے؟ **لاگ اِن کریں**
+Password emails are not set up yet. Please ask your admin to set a new password for you.,پاس ورڈ کی ای میل بھیجنے کا انتظام ابھی نہیں ہے۔ براہِ کرم اپنے ایڈمن سے نیا پاس ورڈ بنوا لیں۔
+Send code,کوڈ بھیجیں
+Send a new code,نیا کوڈ بھیجیں
+"If {email} has an account, a code is on its way.",اگر {email} کا اکاؤنٹ موجود ہے تو کوڈ بھیج دیا گیا ہے۔
+6 digit code,6 ہندسوں کا کوڈ
+Change password,پاس ورڈ تبدیل کریں
+Password changed. Please log in.,پاس ورڈ تبدیل ہو گیا۔ اب لاگ اِن کریں۔
+Your Qwizly code,آپ کا Qwizly کوڈ
+"Your Qwizly password reset code is {code}
+It works for 10 minutes.
+
+If you did not ask for it, you can ignore this email.","نیا پاس ورڈ بنانے کے لیے آپ کا Qwizly کوڈ یہ ہے: {code}
+یہ کوڈ 10 منٹ تک چلے گا۔
+
+اگر آپ نے یہ کوڈ نہیں مانگا تو اس ای میل کو نظر انداز کر دیں۔"
+Enter the full name (2 to 80 letters).,پورا نام لکھیں (2 سے 80 حروف)۔
+"Roll No can only have letters, numbers, dot, dash and underscore.",رول نمبر میں صرف انگریزی حروف، ہندسے، نقطہ، ڈیش اور انڈر اسکور ہو سکتے ہیں۔
+Enter a valid email address.,درست ای میل ایڈریس لکھیں۔
+Password must be at least {n} characters.,پاس ورڈ میں کم از کم {n} حروف یا ہندسے ہونے چاہئیں۔
+This Roll No or email already has an account. Please log in.,اس رول نمبر یا ای میل کا اکاؤنٹ پہلے سے موجود ہے۔ براہِ کرم لاگ اِن کریں۔
+Too many wrong tries. Please wait 10 minutes and try again.,کئی بار غلط پاس ورڈ لکھا گیا ہے۔ براہِ کرم 10 منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔
+"Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ",رول نمبر، ای میل یا پاس ورڈ غلط ہے۔
+This account is blocked. Please contact your admin.,یہ اکاؤنٹ بند ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔
+This account is blocked or was removed. Please contact your admin.,یہ اکاؤنٹ بند ہے یا ختم کر دیا گیا ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔
+A code was just sent. Please wait one minute.,کوڈ ابھی ابھی بھیجا گیا ہے۔ براہِ کرم ایک منٹ انتظار کریں۔
+The email could not be sent. Please try later or ask your admin.,ای میل نہیں بھیجی جا سکی۔ براہِ کرم بعد میں کوشش کریں یا اپنے ایڈمن سے کہیں۔
+This code has expired. Please ask for a new one.,اس کوڈ کا وقت ختم ہو گیا ہے۔ براہِ کرم نیا کوڈ منگوائیں۔
+The code is wrong.,کوڈ غلط ہے۔
+The database is not reachable. App owner: check DATABASE_URL in the secrets and the app logs.,ایپ اس وقت ڈیٹا بیس سے رابطہ نہیں کر پا رہی۔ براہِ کرم تھوڑی دیر بعد کوشش کریں یا اسکول کو بتائیں۔
+:material/home: Home,:material/home: ہوم
+:material/description: Quiz,:material/description: کوئز
+:material/emoji_events: Leaderboard,:material/emoji_events: لیڈر بورڈ
+:material/person: Profile,:material/person: پروفائل
+"Hello, {name}!",السلام علیکم، {name}!
+Ready to test your knowledge today?,کیا آپ آج اپنا علم آزمانے کے لیے تیار ہیں؟
+{n} day streak,لگاتار {n} دن
+Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.,آپ کا رول نمبر **{roll}** ہے۔ اسے لکھ لیں، آپ اسی سے لاگ اِن کر سکتے ہیں۔ یہ آپ کے پروفائل میں بھی موجود ہے۔
+"Choose your class in Profile > Edit profile, so you can see the papers of your class.",پروفائل میں جا کر «پروفائل تبدیل کریں» کھولیں اور اپنی کلاس چنیں، تاکہ آپ کو اپنی کلاس کے پیپر نظر آئیں۔
+Time is over for **{paper}**. Your answers were submitted. See the result in Profile.,**{paper}** کا وقت ختم ہو گیا۔ آپ کے جوابات جمع ہو گئے ہیں۔ رزلٹ پروفائل میں دیکھیں۔
+Your quiz **{paper}** is still running.,آپ کا کوئز **{paper}** ابھی چل رہا ہے۔
+Resume quiz,کوئز جاری رکھیں
+Search quizzes,کوئز تلاش کریں
+Search quizzes...,کوئز تلاش کریں...
+Total XP,کل XP
+Quizzes Taken,حل کیے گئے کوئز
+Quizzes,کوئز
+Accuracy,درست جوابات
+:material/fitness_center: Practise my mistakes,:material/fitness_center: اپنی غلطیوں کی مشق کریں
+:material/menu_book: Study notes,:material/menu_book: نوٹس
+Categories,مضامین
+Category,مضمون
+Featured Quizzes,نمایاں کوئز
+Coming soon,جلد آ رہے ہیں
+No mistakes to practise. Well done!,مشق کے لیے کوئی غلطی نہیں ہے۔ شاباش!
+Choose a paper and start.,پیپر چنیں اور شروع کریں۔
+Open,کھلے
+Completed,مکمل
+Upcoming,آنے والے
+Missed,رہ گئے
+Show,دکھائیں
+All,سب
+Difficulty,مشکل کا درجہ
+No quizzes here right now.,اس وقت یہاں کوئی کوئز نہیں ہے۔
+{n} questions,{n} سوال
+{n} min,{n} منٹ
+{cut} for a wrong answer,غلط جواب پر {cut}
+{n} of {total} attempts used,{total} میں سے {n} کوششیں ہو چکیں
+Opens {date},کھلنے کا وقت: {date}
+Closes {date},بند ہونے کا وقت: {date}
+Best score: {score},سب سے اچھا اسکور: {score}
+:material/play_arrow: Play,:material/play_arrow: شروع کریں
+:material/replay: Play again,:material/replay: دوبارہ حل کریں
+See last result,پچھلا رزلٹ دیکھیں
+"You cannot start this quiz now. It may be closed, or you have used all your attempts.",آپ یہ کوئز ابھی شروع نہیں کر سکتے۔ ہو سکتا ہے یہ بند ہو گیا ہو، یا آپ کی تمام کوششیں پوری ہو چکی ہوں۔
+Please finish this quiz first.,براہِ کرم پہلے یہ کوئز مکمل کریں۔
+Before you start,شروع کرنے سے پہلے
+Questions,سوالات
+Minutes,منٹ
+Marks each,ہر سوال کے نمبر
+Different,مختلف
+Total marks,کل نمبر
+"The timer starts when you press Start quiz. It does not stop, even if you close the app.",«کوئز شروع کریں» دباتے ہی وقت شروع ہو جائے گا۔ ایپ بند کرنے پر بھی وقت نہیں رکے گا۔
+A wrong answer cuts {cut} marks. A skipped question cuts nothing.,غلط جواب پر {cut} نمبر کٹیں گے۔ سوال چھوڑنے پر کوئی نمبر نہیں کٹے گا۔
+A typed answer never cuts marks.,لکھ کر دیے گئے جواب پر کبھی نمبر نہیں کٹتے۔
+"There is no cut for a wrong answer, so try every question.",غلط جواب پر کوئی نمبر نہیں کٹے گا، اس لیے ہر سوال کی کوشش کریں۔
+This is your last attempt.,یہ آپ کی آخری کوشش ہے۔
+You have {n} attempts left.,آپ کی {n} کوششیں باقی ہیں۔
+You can take this quiz again.,آپ یہ کوئز دوبارہ بھی حل کر سکتے ہیں۔
+Your answers are saved after every tap.,جواب چنتے ہی وہ محفوظ ہو جاتا ہے۔
+Some answers are typed. A typed answer is saved when you tap outside the box or go to another question.,کچھ جوابات لکھنے ہوں گے۔ لکھا ہوا جواب تب محفوظ ہوتا ہے جب آپ خانے سے باہر کہیں دبائیں یا دوسرے سوال پر جائیں۔
+Your teacher marks the short answers. Your result is complete after that.,مختصر جوابات کے نمبر آپ کے استاد لگائیں گے۔ اس کے بعد آپ کا رزلٹ مکمل ہو گا۔
+You need {percent} or more to pass.,پاس ہونے کے لیے کم از کم {percent} نمبر چاہئیں۔
+Your teacher can see how many times you leave this page during the quiz.,آپ کے استاد دیکھ سکتے ہیں کہ کوئز کے دوران آپ کتنی بار اس صفحے سے باہر گئے۔
+Start quiz,کوئز شروع کریں
+Time left,باقی وقت
+Left the page,صفحے سے باہر گئے
+Your answer,آپ کا جواب
+Write your answer here,اپنا جواب یہاں لکھیں
+Type your answer here,اپنا جواب یہاں لکھیں
+Your teacher will mark this answer.,اس جواب کے نمبر آپ کے استاد لگائیں گے۔
+Capital letters do not matter.,انگریزی کے چھوٹے یا بڑے حروف سے کوئی فرق نہیں پڑتا۔
+:material/bookmark_add: Mark for later,:material/bookmark_add: بعد کے لیے نشان لگائیں
+:material/bookmark_remove: Remove mark,:material/bookmark_remove: نشان ہٹائیں
+:material/backspace: Clear answer,:material/backspace: جواب مٹائیں
+← Previous,→ پچھلا
+Next →,اگلا ←
+Finish quiz,کوئز ختم کریں
+Finish early,ابھی ختم کریں
+All questions ({n} of {total} answered),تمام سوالات ({total} میں سے {n} کے جواب دیے)
+"All questions ({n} of {total} answered, {marked} marked)",تمام سوالات ({total} میں سے {n} کے جواب دیے، {marked} پر نشان)
+Filled: answered. Dashed orange: marked for later.,بھرا ہوا دائرہ: جواب دے دیا۔ نارنجی نقطوں والا دائرہ: بعد کے لیے نشان لگایا۔
+Time is over. Your quiz was submitted.,وقت ختم ہو گیا۔ آپ کا کوئز جمع ہو گیا ہے۔
+Finish this quiz?,کیا آپ یہ کوئز ختم کرنا چاہتے ہیں؟
+Answered,جواب دیے
+Not answered,جواب نہیں دیا
+Marked,نشان لگائے
+Not answered: question {numbers},ان سوالات کا جواب نہیں دیا: {numbers}
+Marked for later: question {numbers},ان سوالات پر نشان لگایا ہے: {numbers}
+Go to question {n},سوال {n} پر جائیں
+You cannot change your answers after submitting.,جمع کرانے کے بعد آپ اپنے جوابات تبدیل نہیں کر سکتے۔
+Submit my answers,جوابات جمع کرائیں
+Practice finished,مشق مکمل ہو گئی
+You got {n} of {total} right this time.,اس بار آپ کے {total} میں سے {n} جواب درست تھے۔
+Practise again,دوبارہ مشق کریں
+Go to Home,ہوم پر جائیں
+Practice: {n} of {total},مشق: {total} میں سے {n}
+{n} right,{n} درست
+"No timer, no marks and no XP. Just learn from your mistakes.",یہاں نہ وقت کی پابندی ہے، نہ نمبر اور نہ XP۔ بس اپنی غلطیوں سے سیکھیں۔
+Check my answer,میرا جواب چیک کریں
+Correct!,درست!
+Not yet. The right answer is {answer}.,ابھی نہیں۔ درست جواب یہ ہے: {answer}
+Stop practice,مشق ختم کریں
+Excellent!,بہت خوب!
+Well done!,شاباش!
+Good try!,اچھی کوشش!
+Keep practising!,مشق جاری رکھیں!
+"Well done, you finished!",شاباش، آپ نے کوئز مکمل کر لیا!
+Attempt {n},کوشش نمبر {n}
+Attempt {n} of {total},کوشش نمبر {n} (کل {total})
+Your teacher will mark {n} short answer. Come back later to see your result.,آپ کے استاد {n} مختصر جواب کے نمبر لگائیں گے۔ اپنا رزلٹ دیکھنے کے لیے بعد میں آئیں۔
+Your teacher will mark {n} short answers. Come back later to see your result.,آپ کے استاد {n} مختصر جوابات کے نمبر لگائیں گے۔ اپنا رزلٹ دیکھنے کے لیے بعد میں آئیں۔
+Marks so far: {n} of {total},اب تک کے نمبر: {total} میں سے {n}
+{n} / {total} marks,{total} میں سے {n} نمبر
+"{n} / {total} marks, {percent}",{total} میں سے {n} نمبر، {percent}
+Top Performer!,بہترین کارکردگی!
+Correct,درست
+Wrong,غلط
+Skipped,چھوڑے گئے
+Time,وقت
+To be marked,نمبر لگنے باقی
+{n} correct {xp} XP,{n} درست جواب {xp} XP
+perfect score {xp} XP,پورے نمبر {xp} XP
+{n} day streak {xp} XP,لگاتار {n} دن {xp} XP
+Retake: quiz XP counts on the first try only,دوبارہ کوشش: کوئز کے XP صرف پہلی کوشش پر ملتے ہیں
+:material/share: Share Score on WhatsApp,:material/share: اپنا اسکور WhatsApp پر بھیجیں
+:material/print: Download result card,:material/print: رزلٹ کارڈ ڈاؤن لوڈ کریں
+:material/workspace_premium: Download certificate,:material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں
+Review Answers,جوابات دیکھیں
+:material/fitness_center: Practise the questions I missed,:material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں
+"You can review the answers after your last attempt, or when the paper closes.",آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔
+Retake Quiz,کوئز دوبارہ حل کریں
+Learn from your mistakes.,اپنی غلطیوں سے سیکھیں۔
+All questions,تمام سوالات
+Only my mistakes,صرف میری غلطیاں
+(your answer),(آپ کا جواب)
+Accepted,قابلِ قبول جواب
+Model answer,نمونے کا جواب
+Explanation,وضاحت
+{n} of {marks},{marks} میں سے {n}
+No mistakes in this quiz. Excellent!,اس کوئز میں کوئی غلطی نہیں۔ بہت خوب!
+Back to result,رزلٹ پر واپس جائیں
+:material/flag: Report a mistake in a question,:material/flag: کسی سوال میں غلطی کی اطلاع دیں
+Question,سوال
+What is wrong?,کیا غلط ہے؟
+The marked answer is wrong,جو جواب درست بتایا گیا ہے وہ غلط ہے
+Spelling mistake,املا کی غلطی ہے
+The question is not clear,سوال واضح نہیں ہے
+The picture is missing,تصویر موجود نہیں ہے
+Something else,کوئی اور بات
+Note (optional),مزید تفصیل (ضروری نہیں)
+Send to teacher,استاد کو بھیجیں
+Thank you! Your teacher will check this question.,شکریہ! آپ کے استاد یہ سوال چیک کریں گے۔
+This question was removed or already reported.,یہ سوال ہٹا دیا گیا ہے یا آپ اس کی اطلاع پہلے دے چکے ہیں۔
+Leaderboard,لیڈر بورڈ
+Top Performers,سب سے آگے رہنے والے
+Period,مدت
+Students,طلبہ
+Everyone,سب
+No XP earned in this period yet. Play a quiz and take the first place!,اس مدت میں ابھی کسی نے XP نہیں کمائے۔ کوئز حل کریں اور پہلی پوزیشن حاصل کریں!
+{name} (You),{name} (آپ)
+{name} - You,{name} (آپ)
+:material/add_a_photo: Photo and status,:material/add_a_photo: تصویر اور اسٹیٹس
+Profile photo,پروفائل کی تصویر
+Select all,تمام کلاسیں
+No results,کچھ نہیں ملا
+Upload,تصویر چنیں
+"200MB per file • PNG, JPG, WEBP",PNG، JPG یا WebP، سائز 10 ایم بی سے کم
+Remove my photo,میری تصویر ہٹا دیں
+Status,اسٹیٹس
+For example: Preparing for the pharmacology test,مثال: سائنس کے ٹیسٹ کی تیاری ہو رہی ہے
+Other students and teachers can see your photo and status. Leave the status empty to remove it.,دوسرے طلبہ اور اساتذہ آپ کی تصویر اور اسٹیٹس دیکھ سکتے ہیں۔ اسٹیٹس ہٹانے کے لیے خانہ خالی چھوڑ دیں۔
+Save photo and status,تصویر اور اسٹیٹس محفوظ کریں
+Photo and status saved.,تصویر اور اسٹیٹس محفوظ ہو گئے۔
+"Please do not put a phone number, email, username or link in your status.",براہِ کرم اسٹیٹس میں فون نمبر، ای میل، یوزر نیم یا لنک نہ لکھیں۔
+The photo must be smaller than 10 MB.,تصویر کا سائز 10 ایم بی سے کم ہونا چاہیے۔
+"This photo could not be read. Please use a PNG, JPG or WebP photo.",یہ تصویر نہیں کھل سکی۔ براہِ کرم PNG، JPG یا WebP تصویر لگائیں۔
+Day streak,لگاتار دن
+Level {n},لیول {n}
+{xp} XP to level {n},لیول {n} کے لیے {xp} XP باقی
+Average score,اوسط اسکور
+Best score,سب سے اچھا اسکور
+Badges,بیج
+Earned,مل گیا
+First step,پہلا قدم
+Finish your first quiz,اپنا پہلا کوئز مکمل کریں
+Perfect,پورے نمبر
+Score 100% in a quiz,کسی کوئز میں 100 فیصد نمبر لیں
+On fire,زبردست رفتار
+Reach a 7 day streak,لگاتار 7 دن پڑھیں
+Hard worker,محنتی
+Finish 25 quizzes,25 کوئز مکمل کریں
+All-rounder,آل راؤنڈر
+Take quizzes in 5 subjects,5 مضامین کے کوئز حل کریں
+Consistent,مستقل مزاج
+Score 80% or more in 10 quizzes,10 کوئز میں 80 فیصد یا زیادہ نمبر لیں
+"1,000 XP","1,000 XP"
+"Earn 1,000 XP","1,000 XP کمائیں"
+"5,000 XP","5,000 XP"
+"Earn 5,000 XP","5,000 XP کمائیں"
+My progress,میری کارکردگی
+"Last quizzes, newest on the right",آخری کوئز، سب سے نیا دائیں طرف
+Score %,اسکور (فیصد)
+Score,اسکور
+Quiz,کوئز
+Date,تاریخ
+My subjects,میرے مضامین
+Other,دیگر
+{n} attempt,{n} کوشش
+{n} attempts,{n} کوششیں
+My results,میرے رزلٹ
+You have not taken a quiz yet.,آپ نے ابھی تک کوئی کوئز حل نہیں کیا۔
+"{paper},  {result},  {xp} XP,  {date}",{paper}،  {result}،  {xp} XP،  {date}
+"To correct your name or class, please ask your school.",اپنا نام یا کلاس درست کروانے کے لیے براہِ کرم اسکول سے کہیں۔
+Log out,لاگ آؤٹ کریں
+Edit profile,پروفائل تبدیل کریں
+Save,محفوظ کریں
+Enter your name.,اپنا نام لکھیں۔
+Profile saved.,پروفائل محفوظ ہو گیا۔
+Current password,موجودہ پاس ورڈ
+Change,تبدیل کریں
+Current password is wrong.,موجودہ پاس ورڈ غلط ہے۔
+Password changed.,پاس ورڈ تبدیل ہو گیا۔
+My attendance,میری حاضری
+Attendance this month: {text},اس مہینے کی حاضری: {text}
+Attendance in {term}: {text},{term} میں حاضری: {text}
+{percent} ({n} of {total} day),{percent} ({total} میں سے {n} دن)
+{percent} ({n} of {total} days),{percent} ({total} میں سے {n} دن)
+Leave and holidays do not lower your percent.,رخصت اور چھٹیوں سے آپ کی حاضری کا فیصد کم نہیں ہوتا۔
+Daily challenge,آج کا چیلنج
+Done,مکمل
+Not done yet,ابھی باقی ہے
+Done for today. You got {n} of {total} right. A new challenge starts at midnight.,آج کا چیلنج مکمل ہو گیا۔ آپ کے {total} میں سے {n} جواب درست تھے۔ نیا چیلنج رات 12 بجے شروع ہو گا۔
+"{n} questions, about 3 minutes. You get {xp} XP for each right answer.",{n} سوال، تقریباً 3 منٹ۔ ہر درست جواب پر {xp} XP ملیں گے۔
+Start the challenge,چیلنج شروع کریں
+Continue the challenge,چیلنج جاری رکھیں
+See the answers,جوابات دیکھیں
+Daily challenge: {n} of {total},آج کا چیلنج: {total} میں سے {n}
+Finish,ختم کریں
+There is no timer. You see the right answers after you finish. You can do this once a day.,اس میں وقت کی پابندی نہیں ہے۔ درست جوابات آپ کو چیلنج مکمل کرنے کے بعد نظر آئیں گے۔ یہ چیلنج دن میں ایک بار ہوتا ہے۔
+A new day has started. Here is the new challenge.,نیا دن شروع ہو گیا ہے۔ یہ رہا نیا چیلنج۔
+You finished the daily challenge. A new one starts at midnight.,آپ نے آج کا چیلنج مکمل کر لیا۔ نیا چیلنج رات 12 بجے شروع ہو گا۔
+Right answers,درست جوابات
+Class average,کلاس کی اوسط
+You are the first student of your class today.,آج اپنی کلاس میں سب سے پہلے آپ نے یہ چیلنج مکمل کیا ہے۔
+{n} students of your class have finished it today.,آج آپ کی کلاس کے {n} طلبہ یہ چیلنج مکمل کر چکے ہیں۔
+{xp} XP of this are for your day streak.,ان میں سے {xp} XP لگاتار دنوں کے ہیں۔
+Study notes,نوٹس
+Read the notes of a chapter before you take its quiz.,کوئز حل کرنے سے پہلے اس باب کے نوٹس پڑھ لیں۔
+There are no study notes for you yet.,ابھی آپ کے لیے کوئی نوٹس موجود نہیں ہیں۔
+Other notes,دوسرے نوٹس
+Video,ویڈیو
+Link,لنک
+Text,تحریر
+:material/play_circle: Open in YouTube,:material/play_circle: YouTube میں کھولیں
+:material/open_in_new: Open {site},:material/open_in_new: {site} کھولیں
+The PDF of this note is missing. Please tell your teacher.,اس نوٹ کی PDF فائل موجود نہیں ہے۔ براہِ کرم اپنے استاد کو بتائیں۔
+Page {n},صفحہ {n}
+Picture on page {n},صفحہ {n} کی تصویر
+"This is the text of the PDF. To see the pages exactly as they are, download the PDF.",یہ PDF کی صرف تحریر ہے۔ اصل صفحے دیکھنے کے لیے PDF ڈاؤن لوڈ کریں۔
+This PDF cannot be shown here. Please download it.,یہ PDF یہاں نہیں دکھائی جا سکتی۔ براہِ کرم اسے ڈاؤن لوڈ کر لیں۔
+:material/download: Download PDF,:material/download: PDF ڈاؤن لوڈ کریں
+This note is not here any more.,یہ نوٹ اب یہاں موجود نہیں ہے۔
+All study notes,تمام نوٹس
+Read these notes about your mistakes,اپنی غلطیوں سے متعلق یہ نوٹس پڑھیں
+Study notes of this category,اس مضمون کے نوٹس
+Live quiz,لائیو کوئز
+Play together with your class.,اپنی کلاس کے ساتھ مل کر کھیلیں۔
+Back to live quiz,لائیو کوئز پر واپس جائیں
+:material/sensors: Join live quiz,:material/sensors: لائیو کوئز
+Type the 6 numbers from the board,بورڈ پر لکھے ہوئے 6 ہندسے لکھیں
+Join,شامل ہوں
+Too many wrong codes. Please wait {n} seconds.,کئی بار غلط کوڈ لکھا گیا ہے۔ براہِ کرم {n} سیکنڈ انتظار کریں۔
+The code has 6 numbers. Look at the board in your class.,کوڈ میں 6 ہندسے ہوتے ہیں۔ اپنی کلاس کے بورڈ پر دیکھیں۔
+"This code is not right, or the live quiz is over.",یہ کوڈ درست نہیں ہے، یا لائیو کوئز ختم ہو چکا ہے۔
+"You have a quiz that is still running. Finish it first, then join.",آپ کا ایک کوئز ابھی چل رہا ہے۔ پہلے اسے مکمل کریں، پھر شامل ہوں۔
+Finish your running quiz first. Then you can go back to the live quiz.,پہلے اپنا چلتا ہوا کوئز مکمل کریں۔ پھر آپ لائیو کوئز پر واپس جا سکتے ہیں۔
+"You are in, {name}!",{name}، آپ شامل ہو گئے ہیں!
+Wait for your teacher to start. Keep this page open.,استاد کے شروع کرنے کا انتظار کریں۔ یہ صفحہ کھلا رکھیں۔
+Question {n} of {total},سوال {n} (کل {total})
+Get ready...,تیار ہو جائیں...
+Time is over,وقت ختم ہو گیا
+Your answer is saved,آپ کا جواب محفوظ ہو گیا
+Wait for your teacher to show the right answer.,استاد کے درست جواب دکھانے کا انتظار کریں۔
+"Your answer was not saved, because the time is over.",وقت ختم ہو جانے کی وجہ سے آپ کا جواب محفوظ نہیں ہوا۔
+You did not answer this question.,آپ نے اس سوال کا جواب نہیں دیا۔
+You did not answer,آپ نے جواب نہیں دیا
+{points} points,{points} پوائنٹس
+Your place,آپ کی پوزیشن
+Points,پوائنٹس
+All points,کل پوائنٹس
+Leave,باہر جائیں
+The live quiz is over,لائیو کوئز ختم ہو گیا
+These points are only for the live quiz. They do not change your XP or your results.,یہ پوائنٹس صرف لائیو کوئز کے ہیں۔ ان سے آپ کے XP یا رزلٹ پر کوئی فرق نہیں پڑتا۔
+For parents,والدین کے لیے
+This link does not work. It may be old. Please ask the school for a new link.,یہ لنک کام نہیں کر رہا۔ شاید یہ پرانا ہو گیا ہے۔ براہِ کرم اسکول سے نیا لنک لے لیں۔
+Papers taken,حل کیے گئے پیپر
+Notices,نوٹس بورڈ
+There are no results yet.,ابھی کوئی رزلٹ موجود نہیں ہے۔
+Subjects,مضامین
+{n} paper,{n} پیپر
+{n} papers,{n} پیپر
+Latest results,تازہ رزلٹ
+"If a paper was taken more than once, the best result is shown.",اگر کوئی پیپر ایک سے زیادہ بار حل کیا گیا ہو تو سب سے اچھا رزلٹ دکھایا جاتا ہے۔
+The latest 20 papers are listed.,یہاں آخری 20 پیپر دکھائے گئے ہیں۔
