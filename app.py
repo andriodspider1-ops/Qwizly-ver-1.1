@@ -4369,7 +4369,6 @@ def result_page(user):
         go("home")
         st.rerun()
     score, wait = r["score"], r["waiting"] > 0
-    shown = f"{score:g}%"
     others = rows("SELECT score, submitted_at FROM results WHERE user_id=? AND quiz_id=? AND id<>? AND submitted_at<=? AND waiting=0", user["id"], r["quiz_id"], r["id"],
                   r["submitted_at"])
     quiz = next((q for q in live_quizzes(user) if q["id"] == r["quiz_id"]), None)
@@ -4405,15 +4404,21 @@ def result_page(user):
             st.button(t("Review answers"), key="review", type="secondary" if again else "primary", on_click=go, args=("review",))
             if r["wrong"] or r["skipped"]:
                 st.button(t(":material/fitness_center: Practise the questions I missed"), on_click=start_practice, args=(user, r["quiz_id"]))
-        text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
         if not wait:
-            st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text))
+            st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(share_text(r)))
         st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html", "text/html")
         if earns_certificate(r):
             st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
                                file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate")
         st.button(t("Go to Home"), on_click=go, args=("home",))
     notes_after_quiz(user, r, answers_open)
+
+
+def share_text(r):
+    """The message for WhatsApp. The link stands alone on the last line, so every phone makes it a link. Whoever opens it sees the login page."""
+    link = app_address()
+    text = f"I scored {r['score']:g}% in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
+    return text + (f"\n\nCan you beat my score? Try Qwizly here:\n{link}" if link else "")
 
 
 def score_card(r, detail, best):
