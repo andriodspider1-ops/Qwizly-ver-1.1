@@ -2942,9 +2942,6 @@ header[data-testid="stHeader"]{background:transparent}
 .q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#5B3DF5,#7C5CFF);color:#fff;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
-.q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
-.q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
-.q-parade.q-one figure{width:min(92%,760px)}.q-parade.q-one img{aspect-ratio:auto;height:34vh;object-position:50% 0;border-radius:12px 12px 0 0}
 .q-splash b{font-family:'Baloo 2',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FFB020;animation:qload 2.1s ease forwards}
@@ -9261,7 +9258,7 @@ def main():
     if not ss.get("splash_done"):
         ss.splash_done = True
         st.html(f'<div class="q-splash">{logo(120)}<b>Qwizly</b><span>{t("Learn. Play. Win.")}</span>'
-                f'<div class="q-load"><i></i></div>{people_html("q-parade")}</div>')
+                f'<div class="q-load"><i></i></div></div>')
     if ss.get("cookie"):
         st.html(script_html(ss.pop("cookie")), unsafe_allow_javascript=True)
     if ss.get("lang_cookie"):
