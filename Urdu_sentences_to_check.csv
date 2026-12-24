@@ -54,8 +54,8 @@ Back to login,لاگ اِن پر واپس جائیں
 Name,نام
 Email,ای میل
 Email (optional),ای میل (ضروری نہیں)
-Password (6 or more characters),پاس ورڈ (کم از کم 6 حروف یا ہندسے)
-New password (6 or more characters),نیا پاس ورڈ (کم از کم 6 حروف یا ہندسے)
+Password (8 or more characters),پاس ورڈ (کم از کم 8 حروف یا ہندسے)
+New password (8 or more characters),نیا پاس ورڈ (کم از کم 8 حروف یا ہندسے)
 Confirm password,پاس ورڈ دوبارہ لکھیں
 Class (you can choose more than one),کلاس (آپ ایک سے زیادہ بھی چن سکتے ہیں)
 Choose your class,اپنی کلاس چنیں
@@ -64,7 +64,7 @@ You get your Roll No automatically after you sign up.,اکاؤنٹ بننے کے
 Sign Up,اکاؤنٹ بنائیں
 The two passwords are not the same.,دونوں پاس ورڈ ایک جیسے نہیں ہیں۔
 Already have an account? **Log in**,پہلے سے اکاؤنٹ ہے؟ **لاگ اِن کریں**
-Password emails are not set up yet. Please ask your admin to set a new password for you.,پاس ورڈ کی ای میل بھیجنے کا انتظام ابھی نہیں ہے۔ براہِ کرم اپنے ایڈمن سے نیا پاس ورڈ بنوا لیں۔
+Password emails are not set up yet. Please ask your teacher or the school to give you a new password.,پاس ورڈ کی ای میل بھیجنے کا انتظام ابھی نہیں ہے۔ براہِ کرم اپنے استاد یا اسکول سے نیا پاس ورڈ لیں۔
 Send code,کوڈ بھیجیں
 Send a new code,نیا کوڈ بھیجیں
 "If {email} has an account, a code is on its way.",اگر {email} کا اکاؤنٹ موجود ہے تو کوڈ بھیج دیا گیا ہے۔
@@ -84,8 +84,16 @@ Enter the full name (2 to 80 letters).,پورا نام لکھیں (2 سے 80 ح�
 Enter a valid email address.,درست ای میل ایڈریس لکھیں۔
 Password must be at least {n} characters.,پاس ورڈ میں کم از کم {n} حروف یا ہندسے ہونے چاہئیں۔
 This Roll No or email already has an account. Please log in.,اس رول نمبر یا ای میل کا اکاؤنٹ پہلے سے موجود ہے۔ براہِ کرم لاگ اِن کریں۔
-Too many wrong tries. Please wait 10 minutes and try again.,کئی بار غلط پاس ورڈ لکھا گیا ہے۔ براہِ کرم 10 منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔
-"Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ",رول نمبر، ای میل یا پاس ورڈ غلط ہے۔
+"Roll No, email or password is wrong. After many wrong tries you have to wait 10 minutes.",رول نمبر، ای میل یا پاس ورڈ غلط ہے۔ کئی بار غلط لکھنے کے بعد 10 منٹ انتظار کرنا پڑتا ہے۔
+This password is too easy to guess. Please choose another one.,یہ پاس ورڈ بہت آسان ہے۔ براہِ کرم کوئی اور پاس ورڈ چنیں۔
+"A name can only have letters, numbers, spaces and the signs . ' - ( ) and comma.",نام میں صرف حروف، ہندسے، خالی جگہ اور . ' - ( ) اور کوما ہو سکتے ہیں۔
+Too many codes were sent today. Please try again tomorrow or ask your admin.,آج بہت زیادہ کوڈ بھیجے جا چکے ہیں۔ براہِ کرم کل دوبارہ کوشش کریں یا اپنے ایڈمن سے کہیں۔
+Leave this quiz without a result,رزلٹ کے بغیر کوئز چھوڑ دیں
+"You can leave only in the first minute, before your first answer.",آپ صرف پہلے منٹ میں، پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔
+You have left this paper before. This time you have to finish it.,آپ یہ پیپر پہلے بھی چھوڑ چکے ہیں۔ اس بار آپ کو اسے مکمل کرنا ہوگا۔
+You left the quiz. It does not count as an attempt.,آپ نے کوئز چھوڑ دیا۔ یہ کوشش شمار نہیں ہوگی۔
+"Started by mistake? You can leave once, in the first minute and before your first answer.",غلطی سے شروع ہو گیا؟ آپ ایک بار، پہلے منٹ میں اور پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔
+Time ran out. Your answers were saved.,وقت ختم ہو گیا۔ آپ کے جوابات محفوظ ہو گئے۔
 This account is blocked. Please contact your admin.,یہ اکاؤنٹ بند ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔
 This account is blocked or was removed. Please contact your admin.,یہ اکاؤنٹ بند ہے یا ختم کر دیا گیا ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔
 A code was just sent. Please wait one minute.,کوڈ ابھی ابھی بھیجا گیا ہے۔ براہِ کرم ایک منٹ انتظار کریں۔
@@ -220,6 +228,7 @@ Retake: quiz XP counts on the first try only,دوبارہ کوشش: کوئز ک�
 :material/workspace_premium: Download certificate,:material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں
 Review Answers,جوابات دیکھیں
 :material/fitness_center: Practise the questions I missed,:material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں
+You can see the correct answers after the paper closes.,درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔
 "You can review the answers after your last attempt, or when the paper closes.",آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔
 Retake Quiz,کوئز دوبارہ حل کریں
 Learn from your mistakes.,اپنی غلطیوں سے سیکھیں۔
@@ -257,7 +266,7 @@ Profile photo,پروفائل کی تصویر
 Select all,تمام کلاسیں
 No results,کچھ نہیں ملا
 Upload,تصویر چنیں
-"200MB per file • PNG, JPG, WEBP",PNG، JPG یا WebP، سائز 10 ایم بی سے کم
+"10MB per file • PNG, JPG, WEBP",PNG، JPG یا WebP، سائز 10 ایم بی سے کم
 Remove my photo,میری تصویر ہٹا دیں
 Status,اسٹیٹس
 For example: Preparing for the pharmacology test,مثال: سائنس کے ٹیسٹ کی تیاری ہو رہی ہے
@@ -323,7 +332,6 @@ You have not taken a quiz yet.,آپ نے ابھی تک کوئی کوئز حل ن
 Log out,لاگ آؤٹ کریں
 Edit profile,پروفائل تبدیل کریں
 Save,محفوظ کریں
-Enter your name.,اپنا نام لکھیں۔
 Profile saved.,پروفائل محفوظ ہو گیا۔
 Current password,موجودہ پاس ورڈ
 Change,تبدیل کریں
