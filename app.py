@@ -34,6 +34,7 @@ import base64
 import hashlib
 import hmac
 import html
+import inspect
 import io
 import json
 import os
@@ -48,6 +49,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import zlib
 import uuid
 import zipfile
 from contextlib import contextmanager
@@ -66,7 +68,9 @@ TZ = ZoneInfo("Asia/Karachi")
 XP_CORRECT, XP_PERFECT, XP_STREAK = 10, 50, 20
 BADGE_ABOVE = 85          # "Top Performer" when score is above this
 RETAKE_EARNS_XP = False   # True lets students earn quiz XP again on every retake
-MIN_PASSWORD = 6
+MIN_PASSWORD = 8
+EASY_WORDS = {"password", "passwort", "passcode", "pass", "student", "teacher", "admin", "school", "qwizly", "quiz", "pakistan", "qwerty", "qwertyuiop",
+              "asdf", "asdfgh", "asdfghjkl", "abc", "abcd", "abcde", "abcdef", "abcdefgh", "welcome", "iloveyou", "letmein", "test", "user", "hello"}
 LETTERS = "ABCDE"         # up to 5 options for each question
 TEST_TYPES = ["Daily", "Weekly", "Monthly"]
 PRACTICE = "Practice"     # taken as often as the student likes. These results never count with the regular tests
@@ -74,6 +78,7 @@ REGULAR = f" AND r.test_type<>'{PRACTICE}'"  # SQL for a table `results r`: only
 KEEP_SHEETS = 10          # answer sheets kept for each student and practice paper; older attempts keep only their marks
 GRADES = [(90, "A+"), (80, "A"), (70, "B"), (60, "C"), (50, "D"), (0, "F")]
 REMEMBER_DAYS = 30
+KEEP_HOURS = 12           # how long a page reload keeps the login without "Remember me"
 LEVELS = ["Easy", "Medium", "Hard"]
 CLASSES = [f"Class {n}" for n in range(6, 13)] + ["Entry Test", "CSS", "Job Test Preparation"]
 CLASS_SEP = " | "         # a person can be in several classes: "Class 9 | Entry Test"
@@ -202,8 +207,8 @@ UR = {
     "Name": "نام",
     "Email": "ای میل",
     "Email (optional)": "ای میل (ضروری نہیں)",
-    "Password (6 or more characters)": "پاس ورڈ (کم از کم 6 حروف یا ہندسے)",
-    "New password (6 or more characters)": "نیا پاس ورڈ (کم از کم 6 حروف یا ہندسے)",
+    "Password (8 or more characters)": "پاس ورڈ (کم از کم 8 حروف یا ہندسے)",
+    "New password (8 or more characters)": "نیا پاس ورڈ (کم از کم 8 حروف یا ہندسے)",
     "Confirm password": "پاس ورڈ دوبارہ لکھیں",
     "Class (you can choose more than one)": "کلاس (آپ ایک سے زیادہ بھی چن سکتے ہیں)",
     "Choose your class": "اپنی کلاس چنیں",
@@ -212,7 +217,7 @@ UR = {
     "Sign Up": "اکاؤنٹ بنائیں",
     "The two passwords are not the same.": "دونوں پاس ورڈ ایک جیسے نہیں ہیں۔",
     "Already have an account? **Log in**": "پہلے سے اکاؤنٹ ہے؟ **لاگ اِن کریں**",
-    "Password emails are not set up yet. Please ask your admin to set a new password for you.": "پاس ورڈ کی ای میل بھیجنے کا انتظام ابھی نہیں ہے۔ براہِ کرم اپنے ایڈمن سے نیا پاس ورڈ بنوا لیں۔",
+    "Password emails are not set up yet. Please ask your teacher or the school to give you a new password.": "پاس ورڈ کی ای میل بھیجنے کا انتظام ابھی نہیں ہے۔ براہِ کرم اپنے استاد یا اسکول سے نیا پاس ورڈ لیں۔",
     "Send code": "کوڈ بھیجیں",
     "Send a new code": "نیا کوڈ بھیجیں",
     "If {email} has an account, a code is on its way.": "اگر {email} کا اکاؤنٹ موجود ہے تو کوڈ بھیج دیا گیا ہے۔",
@@ -227,8 +232,17 @@ UR = {
     "Enter a valid email address.": "درست ای میل ایڈریس لکھیں۔",
     "Password must be at least {n} characters.": "پاس ورڈ میں کم از کم {n} حروف یا ہندسے ہونے چاہئیں۔",
     "This Roll No or email already has an account. Please log in.": "اس رول نمبر یا ای میل کا اکاؤنٹ پہلے سے موجود ہے۔ براہِ کرم لاگ اِن کریں۔",
-    "Too many wrong tries. Please wait 10 minutes and try again.": "کئی بار غلط پاس ورڈ لکھا گیا ہے۔ براہِ کرم 10 منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔",
-    "Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ": "رول نمبر، ای میل یا پاس ورڈ غلط ہے۔",
+    "Roll No, email or password is wrong. After many wrong tries you have to wait 10 minutes.":
+        "رول نمبر، ای میل یا پاس ورڈ غلط ہے۔ کئی بار غلط لکھنے کے بعد 10 منٹ انتظار کرنا پڑتا ہے۔",
+    "This password is too easy to guess. Please choose another one.": "یہ پاس ورڈ بہت آسان ہے۔ براہِ کرم کوئی اور پاس ورڈ چنیں۔",
+    "A name can only have letters, numbers, spaces and the signs . ' - ( ) and comma.": "نام میں صرف حروف، ہندسے، خالی جگہ اور . ' - ( ) اور کوما ہو سکتے ہیں۔",
+    "Too many codes were sent today. Please try again tomorrow or ask your admin.": "آج بہت زیادہ کوڈ بھیجے جا چکے ہیں۔ براہِ کرم کل دوبارہ کوشش کریں یا اپنے ایڈمن سے کہیں۔",
+    "Leave this quiz without a result": "رزلٹ کے بغیر کوئز چھوڑ دیں",
+    "You can leave only in the first minute, before your first answer.": "آپ صرف پہلے منٹ میں، پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔",
+    "You have left this paper before. This time you have to finish it.": "آپ یہ پیپر پہلے بھی چھوڑ چکے ہیں۔ اس بار آپ کو اسے مکمل کرنا ہوگا۔",
+    "You left the quiz. It does not count as an attempt.": "آپ نے کوئز چھوڑ دیا۔ یہ کوشش شمار نہیں ہوگی۔",
+    "Started by mistake? You can leave once, in the first minute and before your first answer.": "غلطی سے شروع ہو گیا؟ آپ ایک بار، پہلے منٹ میں اور پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔",
+    "Time ran out. Your answers were saved.": "وقت ختم ہو گیا۔ آپ کے جوابات محفوظ ہو گئے۔",
     "This account is blocked. Please contact your admin.": "یہ اکاؤنٹ بند ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔",
     "This account is blocked or was removed. Please contact your admin.": "یہ اکاؤنٹ بند ہے یا ختم کر دیا گیا ہے۔ براہِ کرم اپنے ایڈمن سے رابطہ کریں۔",
     "A code was just sent. Please wait one minute.": "کوڈ ابھی ابھی بھیجا گیا ہے۔ براہِ کرم ایک منٹ انتظار کریں۔",
@@ -369,6 +383,7 @@ UR = {
     ":material/workspace_premium: Download certificate": ":material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں",
     "Review Answers": "جوابات دیکھیں",
     ":material/fitness_center: Practise the questions I missed": ":material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں",
+    "You can see the correct answers after the paper closes.": "درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔",
     "You can review the answers after your last attempt, or when the paper closes.": "آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔",
     "Retake Quiz": "کوئز دوبارہ حل کریں",
     # answers
@@ -409,7 +424,7 @@ UR = {
     "Select all": "تمام کلاسیں",
     "No results": "کچھ نہیں ملا",
     "Upload": "تصویر چنیں",
-    "200MB per file • PNG, JPG, WEBP": "PNG، JPG یا WebP، سائز 10 ایم بی سے کم",
+    "10MB per file • PNG, JPG, WEBP": "PNG، JPG یا WebP، سائز 10 ایم بی سے کم",
     "Remove my photo": "میری تصویر ہٹا دیں",
     "Status": "اسٹیٹس",
     "For example: Preparing for the pharmacology test": "مثال: سائنس کے ٹیسٹ کی تیاری ہو رہی ہے",
@@ -475,7 +490,6 @@ UR = {
     "Log out": "لاگ آؤٹ کریں",
     "Edit profile": "پروفائل تبدیل کریں",
     "Save": "محفوظ کریں",
-    "Enter your name.": "اپنا نام لکھیں۔",
     "Profile saved.": "پروفائل محفوظ ہو گیا۔",
     "Current password": "موجودہ پاس ورڈ",
     "Change": "تبدیل کریں",
@@ -634,8 +648,8 @@ def set_lang(lang, uid="", parent=False):
         st.query_params["lang"] = lang or "en"
         return
     ss.lang = lang
-    ss.lang_cookie = ('<div></div><script>document.cookie="qwizly_lang=' + (lang or "en") + '; path=/; max-age=31536000; SameSite=Lax"'
-                      '+(location.protocol==="https:"?"; Secure":"");</script>')
+    ss.lang_cookie = ('document.cookie="qwizly_lang=' + (lang or "en") + '; path=/; max-age=31536000; SameSite=Lax"'
+                      '+(location.protocol==="https:"?"; Secure":"");')
     if uid:
         execute("UPDATE users SET lang=? WHERE id=? AND role='student'", lang, uid)
     else:
@@ -732,6 +746,12 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS ai_use(user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
        questions INTEGER NOT NULL DEFAULT 0, tokens_in BIGINT NOT NULL DEFAULT 0, tokens_out BIGINT NOT NULL DEFAULT 0,
        PRIMARY KEY(user_id, day))""",
+    # papers a student has left without submitting. That is allowed once for each paper
+    "CREATE TABLE IF NOT EXISTS quits(user_id TEXT NOT NULL, quiz_id TEXT NOT NULL, PRIMARY KEY(user_id, quiz_id))",
+    # what staff did: passwords, deletes, marks, roles. `who` stays readable when the account is deleted
+    """CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY, at BIGINT NOT NULL, user_id TEXT NOT NULL, who TEXT NOT NULL,
+       action TEXT NOT NULL, target TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS ix_activity_at ON activity(at)",
     "CREATE INDEX IF NOT EXISTS ix_questions_quiz ON questions(quiz_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_user ON results(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_quiz ON results(quiz_id, user_id)",
@@ -743,13 +763,18 @@ SCHEMA = [
 REAL0, REAL1 = "DOUBLE PRECISION NOT NULL DEFAULT 0", "DOUBLE PRECISION NOT NULL DEFAULT 1"
 NEW_COLUMNS = {
     "users": {"roll_no": "TEXT NOT NULL DEFAULT ''",
+              # wrong passwords from a browser that knows this account are counted apart, see log_in
+              "known_fails": "INTEGER NOT NULL DEFAULT 0", "known_until": "BIGINT NOT NULL DEFAULT 0",
               "phone": "TEXT NOT NULL DEFAULT ''",  # of a parent, like 923001234567. Only staff may see it
               "lang": "TEXT NOT NULL DEFAULT ''",  # the language a student chose: '' English, 'ur' Urdu
               "subjects": "TEXT NOT NULL DEFAULT ''"},  # category ids of a teacher, empty: every subject
     "quizzes": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
                 "max_attempts": "INTEGER NOT NULL DEFAULT 0", "opens": "BIGINT NOT NULL DEFAULT 0",
                 "closes": "BIGINT NOT NULL DEFAULT 0", "mix_options": "INTEGER NOT NULL DEFAULT 0",
-                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0},
+                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0,
+                "late_answers": "INTEGER NOT NULL DEFAULT 0"},  # 1: students see the correct answers only after the paper closes
+    "otps": {"day": "TEXT NOT NULL DEFAULT ''", "sent": "INTEGER NOT NULL DEFAULT 0"},  # codes sent on this day
+    "parent_links": {"sealed": "TEXT NOT NULL DEFAULT ''"},  # `token` is only the hash; the link itself is encrypted here
     # kind: mcq, tf, blank or short. points: marks of this question, 0 means the paper's marks for each question
     "questions": {"image": "TEXT NOT NULL DEFAULT ''", "kind": "TEXT NOT NULL DEFAULT 'mcq'", "points": REAL0,
                   "chapter": "TEXT NOT NULL DEFAULT ''"},
@@ -761,7 +786,7 @@ NEW_COLUMNS = {
                  "away": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0},
     "results": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL0, "total_marks": REAL0,
                 "away": "INTEGER NOT NULL DEFAULT -1",  # -1: leaving the page was not counted
-                "pass_mark": REAL0, "cut": "DOUBLE PRECISION NOT NULL DEFAULT -1",  # marks cut for a wrong answer, -1: not saved
+                "pass_mark": REAL0, "timed_out": "INTEGER NOT NULL DEFAULT 0", "cut": "DOUBLE PRECISION NOT NULL DEFAULT -1",  # marks cut for a wrong answer, -1: not saved
                 "waiting": "INTEGER NOT NULL DEFAULT 0"},  # short answers that the teacher still has to mark
 }
 
@@ -782,6 +807,7 @@ def upgrade(run, is_pg):
                     run("UPDATE results SET total_marks=correct+wrong+skipped, marks=score*(correct+wrong+skipped)/100")
     run("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_roll ON users(LOWER(roll_no)) WHERE roll_no<>''")
     fill_roll_numbers(run)
+    seal_links(run)
 
 
 def new_rolls(run, role, amount=1, skip=()):
@@ -1039,6 +1065,68 @@ def init_db(url, admin_email, admin_password, tables):
     return True
 
 
+# ------------------------------------------------------------------ activity log and encryption
+def log(action, target=""):
+    """Write down what a staff member did. A problem here must never stop the work itself."""
+    try:
+        uid = st.session_state.get("uid", "")
+        who = one("SELECT name, roll_no, role FROM users WHERE id=?", uid) if uid else None
+        name = f"{who['name']} ({who['roll_no'] or who['role']})" if who else "System"
+        execute("INSERT INTO activity(id, at, user_id, who, action, target) VALUES(?,?,?,?,?,?)", new_id(), now(), uid, name, action, str(target)[:200])
+    except Exception as error:
+        print("Qwizly could not write the activity log:", type(error).__name__, error)
+
+
+def activity_box():
+    """What staff did, newest first. Entries older than a year are removed."""
+    execute("DELETE FROM tokens WHERE expires<?", now())  # old logins, tidied up here because this page is opened now and then
+    execute("DELETE FROM activity WHERE at<?", now() - 366 * 86400)
+    found = rows("SELECT at, who, action, target FROM activity ORDER BY at DESC, id LIMIT 1000")
+    st.subheader("Activity log")
+    st.caption("Passwords set by staff, deletes, blocks, roles, marks, parent links and backups of the last 12 months. Nobody can change this list.")
+    if not found:
+        st.html('<div class="q-empty">Nothing yet.</div>')
+        return
+    table = [{"Time": when(x["at"]), "Who": x["who"], "What": x["action"], "About": x["target"]} for x in found]
+    st.dataframe(pd.DataFrame(table[:200]), hide_index=True)
+    st.download_button(":material/download: Download Excel", xlsx_bytes({"Activity": table}), "Qwizly_activity.xlsx", XLSX, key="get_activity")
+
+
+def person_text(uid):
+    u = one("SELECT name, roll_no, email FROM users WHERE id=?", uid)
+    return f"{u['name']} ({login_name(u)})" if u else uid
+
+
+def app_key(use):
+    """A key that is made from the secrets of the app, so it is never in the database."""
+    base = str(secret("LINK_KEY") or secret("DATABASE_URL") or secret("ADMIN_PASSWORD") or "qwizly")
+    return hmac.new(base.encode(), use.encode(), hashlib.sha256).digest()
+
+
+def seal(text):
+    """Encrypt a short text (up to 64 letters) for the database."""
+    nonce = pysecrets.token_hex(16)
+    stream = hmac.new(app_key("links"), nonce.encode(), hashlib.sha512).digest()
+    return nonce + ":" + bytes(a ^ b for a, b in zip(text.encode(), stream)).hex()
+
+
+def unseal(sealed, digest):
+    """The text again, or '' when the secrets of the app have changed. `digest` is the sha of the right text."""
+    try:
+        nonce, _, data = sealed.partition(":")
+        stream = hmac.new(app_key("links"), nonce.encode(), hashlib.sha512).digest()
+        text = bytes(a ^ b for a, b in zip(bytes.fromhex(data), stream)).decode()
+    except ValueError:
+        return ""
+    return text if hmac.compare_digest(sha(text), digest) else ""
+
+
+def seal_links(run):
+    """Parent links of older versions were readable in the database. The links keep working."""
+    for uid, token in run("SELECT user_id, token FROM parent_links WHERE sealed=''").fetchall():
+        run("UPDATE parent_links SET token=?, sealed=? WHERE user_id=?", sha(token), seal(token), uid)
+
+
 # ------------------------------------------------------------------ accounts
 def valid_email(email):
     return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)) and len(email) <= 200
@@ -1048,10 +1136,17 @@ def valid_roll(roll):
     return bool(re.fullmatch(r"[A-Za-z0-9._-]{1,40}", roll))
 
 
+def valid_name(name):
+    """Letters of every language, numbers, spaces and a few signs. Anything else makes shared lists look broken."""
+    return all(unicodedata.category(c)[0] in "LMN" or c in " .'’-(),،\u200c\u200d" for c in name) and any(c.isalpha() for c in name)
+
+
 def check_person(name, email, roll):
     """Returns an error text or None."""
     if not 2 <= len(name) <= 80:
         return t("Enter the full name (2 to 80 letters).")
+    if not valid_name(name):
+        return t("A name can only have letters, numbers, spaces and the signs . ' - ( ) and comma.")
     if roll and not valid_roll(roll):
         return t("Roll No can only have letters, numbers, dot, dash and underscore.")
     if email and not valid_email(email):
@@ -1074,8 +1169,9 @@ def sign_up(name, email, password, class_name, roll="", role="student"):
     error = check_person(name, email, roll)
     if error:
         return None, error
-    if len(password) < MIN_PASSWORD:
-        return None, t("Password must be at least {n} characters.", n=MIN_PASSWORD)
+    error = check_password(password, roll, name, email)
+    if error:
+        return None, error
     taken = t("This Roll No or email already has an account. Please log in.")
     if email and email == str(secret("ADMIN_EMAIL")).strip().lower():
         return None, taken
@@ -1087,22 +1183,52 @@ def sign_up(name, email, password, class_name, roll="", role="student"):
     return (uid, None) if made else (None, taken)
 
 
+def check_password(password, *own):
+    """Returns an error text or None. `own` are texts that everybody can guess for this person: Roll No, name, email."""
+    if len(password) < MIN_PASSWORD:
+        return t("Password must be at least {n} characters.", n=MIN_PASSWORD)
+    plain = password.casefold()
+    word = re.sub(r"[\d\W_]+", "", plain)  # 'Student@123' is still 'student'
+    guess = {x.casefold() for text in own if text for x in (text, text.split("@")[0], text.replace(" ", ""))}
+    if (word in EASY_WORDS or len(set(plain)) < 4 or plain in guess or
+            (plain.isdigit() and plain in "01234567890123456789 98765432109876543210")):
+        return t("This password is too easy to guess. Please choose another one.")
+    return None
+
+
+def known_mark(uid):
+    """The sign that a browser gets after a right login. It cannot be made without the key of the app."""
+    return hmac.new(app_key("browser"), uid.encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def known_marks():
+    try:
+        return [x for x in st.context.cookies.get("qwizly_known", "").split(".") if re.fullmatch(r"[0-9a-f]{24}", x)]
+    except Exception:
+        return []
+
+
 def log_in(who, password):
-    """Returns (user_id, error). Locks for 10 minutes after 8 wrong passwords."""
+    """Returns (user_id, error). Too many wrong passwords stop the login for 10 minutes.
+
+    Everybody knows the Roll No of others, so strangers must not be able to lock a student out: a browser that has
+    logged in to this account before is counted apart. The answer is always the same text, so nobody can find out
+    which accounts exist or are locked."""
     who = who.strip().lower()
     user = one("SELECT * FROM users WHERE " + ("email=?" if "@" in who else "LOWER(roll_no)=? AND roll_no<>''"), who)
-    if user and user["locked_until"] > now():
-        return None, t("Too many wrong tries. Please wait 10 minutes and try again.")
+    known = bool(user) and known_mark(user["id"]) in known_marks()
+    fails, until, limit = ("known_fails", "known_until", 8) if known else ("fails", "locked_until", 20)
+    # count the try first and in one step, so parallel guesses cannot pass the limit. A right password clears it again
+    free = execute(f"UPDATE users SET {until}=CASE WHEN {fails}>=? THEN ? ELSE 0 END, {fails}=CASE WHEN {fails}>=? THEN 0 ELSE {fails}+1 END "
+                   f"WHERE id=? AND {until}<=?", limit - 1, now() + 600, limit - 1, user["id"] if user else "", now())
     good = check_pw(password, user["pw"] if user else "")
-    if not good:
-        if user:
-            fails = user["fails"] + 1
-            execute("UPDATE users SET fails=?, locked_until=? WHERE id=?",
-                    0 if fails >= 8 else fails, now() + 600 if fails >= 8 else 0, user["id"])
-        return None, t("Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ")
+    if not good or not free:
+        return None, t("Roll No, email or password is wrong. After many wrong tries you have to wait 10 minutes.")
     if user["banned"]:
         return None, t("This account is blocked. Please contact your admin.")
-    execute("UPDATE users SET fails=0, locked_until=0 WHERE id=?", user["id"])
+    execute(f"UPDATE users SET {fails}=0, {until}=0 WHERE id=?", user["id"])
+    marks = [known_mark(user["id"])] + [x for x in known_marks() if x != known_mark(user["id"])]
+    add_script(f'document.cookie="qwizly_known={".".join(marks[:12])}; path=/; max-age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");')
     return user["id"], None
 
 
@@ -1113,7 +1239,7 @@ def google_user(email, name):
     if not user:
         with tx() as run:
             run("INSERT INTO users(id, name, email, roll_no, lang, verified, created_at) VALUES(?,?,?,?,?,1,?) ON CONFLICT DO NOTHING",
-                new_id(), (name or email.split("@")[0])[:60], email, new_rolls(run, "student")[0], st.session_state.get("lang", ""), now())
+                new_id(), " ".join("".join(c if valid_name("a" + c) else " " for c in name or "").split())[:60] or email.split("@")[0][:60], email, new_rolls(run, "student")[0], st.session_state.get("lang", ""), now())
         user = one("SELECT * FROM users WHERE email=?", email)
     elif not user["verified"]:
         # Someone may have signed up with an email they do not own: the real owner takes over.
@@ -1127,18 +1253,25 @@ def smtp_ready():
     return all(secret(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"))
 
 
+OTP_DAY, OTP_ALL = 5, 200  # codes in one day for one address, and for the whole app
+
+
 def send_otp(email):
     """Returns an error text or None. Never tells whether the email has an account."""
     email = email.strip().lower()
     if not valid_email(email):
         return t("Enter a valid email address.")
-    old = one("SELECT sent_at FROM otps WHERE email=?", email)
+    day = str(today())
+    old = one("SELECT sent_at, day, sent, (SELECT COALESCE(SUM(sent),0) FROM otps WHERE day=?) AS everybody FROM otps WHERE email=?", day, email)
     if old and now() - old["sent_at"] < 60:
         return t("A code was just sent. Please wait one minute.")
+    sent = old["sent"] if old and old["day"] == day else 0
+    if sent >= OTP_DAY or (old["everybody"] if old else one("SELECT COALESCE(SUM(sent),0) AS n FROM otps WHERE day=?", day)["n"]) >= OTP_ALL:
+        return t("Too many codes were sent today. Please try again tomorrow or ask your admin.")
     code = f"{pysecrets.randbelow(10 ** 6):06d}"
-    execute("INSERT INTO otps(email, code, expires, tries, sent_at) VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE "
-            "SET code=excluded.code, expires=excluded.expires, tries=0, sent_at=excluded.sent_at",
-            email, sha(email + code), now() + 600, now())
+    execute("INSERT INTO otps(email, code, expires, tries, sent_at, day, sent) VALUES(?,?,?,0,?,?,?) ON CONFLICT(email) DO UPDATE "
+            "SET code=excluded.code, expires=excluded.expires, tries=0, sent_at=excluded.sent_at, day=excluded.day, sent=excluded.sent",
+            email, sha(email + code), now() + 600, now(), day, sent + 1)
     if not one("SELECT id FROM users WHERE email=?", email):
         return None
     msg = EmailMessage()
@@ -1158,8 +1291,9 @@ def send_otp(email):
 
 def reset_with_otp(email, code, password):
     email = email.strip().lower()
-    if len(password) < MIN_PASSWORD:
-        return t("Password must be at least {n} characters.", n=MIN_PASSWORD)
+    error = check_password(password, email)
+    if error:
+        return error
     # count the try first, so parallel guesses cannot pass the limit
     if not execute("UPDATE otps SET tries=tries+1 WHERE email=? AND tries<5 AND expires>?", email, now()):
         return t("This code has expired. Please ask for a new one.")
@@ -1167,21 +1301,50 @@ def reset_with_otp(email, code, password):
     if not row or not hmac.compare_digest(row["code"], sha(email + code.strip())):
         return t("The code is wrong.")
     with tx() as run:
-        run("UPDATE users SET pw=?, verified=1, fails=0, locked_until=0 WHERE email=?", hash_pw(password), email)
+        run("UPDATE users SET pw=?, verified=1, fails=0, locked_until=0, known_fails=0, known_until=0 WHERE email=?", hash_pw(password), email)
         run("DELETE FROM tokens WHERE user_id IN (SELECT id FROM users WHERE email=?)", email)
         run("DELETE FROM otps WHERE email=?", email)
     return None
 
 
+def file_box(label, megabytes, where=st, **more):
+    """An upload box with its own size limit. (Older versions of Streamlit do not have the limit.)"""
+    if "max_upload_size" in inspect.signature(st.file_uploader).parameters:
+        more["max_upload_size"] = megabytes
+    return where.file_uploader(label, **more)
+
+
+def add_script(code):
+    """JavaScript for the next page that is drawn. Screen readers do not see it."""
+    st.session_state.cookie = st.session_state.get("cookie", "") + code + "\n"
+
+
+def script_html(code):
+    return f'<div aria-hidden="true"><script>{code}</script></div>'
+
+
 def cookie_js(value, max_age):
-    st.session_state.cookie = (f'<div></div><script>document.cookie="qwizly_token={value}; path=/; '
-                               f'max-age={max_age}; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");</script>')
+    add_script(f'document.cookie="qwizly_token={value}; path=/; max-age={max_age}; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");')
+
+
+def keep_after_reload(token):
+    """A page reload must not log anybody out. The browser gets a cookie only at the moment it leaves the page, for 30 seconds:
+    long enough for a reload, and too short for the next person on a shared computer."""
+    st.session_state.keep = token
+    add_script(f'''window.qwizlyKeep="{token}"; if (!window.qwizlyKeeper) {{ window.qwizlyKeeper = true;
+window.addEventListener("pagehide", () => {{ if (window.qwizlyKeep) document.cookie = "qwizly_back=" + window.qwizlyKeep +
+"; path=/; max-age=30; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); }}); }}''')
+
+
+def new_token(uid, seconds):
+    token = pysecrets.token_urlsafe(32)
+    execute("INSERT INTO tokens(hash, user_id, expires) VALUES(?,?,?)", sha(token), uid, now() + seconds)
+    return token
 
 
 def give_token(uid, seconds):
     """Let this browser open the app again without a login, for a limited time."""
-    token = pysecrets.token_urlsafe(32)
-    execute("INSERT INTO tokens(hash, user_id, expires) VALUES(?,?,?)", sha(token), uid, now() + seconds)
+    token = new_token(uid, seconds)
     st.session_state.token, st.session_state.token_until = token, now() + seconds
     cookie_js(token, seconds)
 
@@ -1195,9 +1358,9 @@ def begin_session(uid, remember=False):
         give_token(uid, REMEMBER_DAYS * 86400)
 
 
-def cookie_token():
+def cookie_token(name="qwizly_token"):
     try:
-        return st.context.cookies.get("qwizly_token", "")
+        return st.context.cookies.get(name, "")
     except Exception:
         return ""
 
@@ -1222,7 +1385,7 @@ def google_email():
 
 
 def log_out():
-    for token in (st.session_state.get("token"), cookie_token()):
+    for token in {st.session_state.get("token"), st.session_state.get("keep"), cookie_token(), cookie_token("qwizly_back")}:
         if token:
             execute("DELETE FROM tokens WHERE hash=?", sha(token))
     was_google = bool(google_email())
@@ -1232,6 +1395,7 @@ def log_out():
     st.session_state.splash_done = True
     st.session_state.signed_out = True
     cookie_js("", 0)
+    add_script('window.qwizlyKeep=""; document.cookie="qwizly_back=; path=/; max-age=0";')
     if was_google:
         st.logout()
 
@@ -1240,12 +1404,18 @@ def current_user():
     """Read the user fresh on every run, so bans and role changes work at once."""
     ss = st.session_state
     if "uid" not in ss and not ss.get("signed_out"):
-        token = cookie_token()
-        row = one("SELECT user_id, expires FROM tokens WHERE hash=? AND expires>?", sha(token), now()) if token else None
-        if row:
-            begin_session(row["user_id"])
-            ss.token, ss.token_until = token, row["expires"]
-            ss.quiz_token = row["expires"] - now() < 86400  # a short login that ends with the quiz
+        token, back = cookie_token(), cookie_token("qwizly_back")
+        found = {x["hash"]: x for x in rows("SELECT hash, user_id, expires FROM tokens WHERE hash IN (?,?) AND expires>?", sha(token), sha(back), now())} if token or back else {}
+        row = found.get(sha(token)) if token else None
+        came_back = found.get(sha(back)) if back and (not row or row["user_id"] == found.get(sha(back), {}).get("user_id")) else None
+        if row or came_back:
+            begin_session((row or came_back)["user_id"])
+            if came_back:
+                keep_after_reload(back)
+            if row:
+                ss.token, ss.token_until = token, row["expires"]
+                ss.quiz_token = row["expires"] - now() < 86400  # a short login that ends with the quiz
+            row = row or came_back
             a = open_attempt(row["user_id"])
             if a and now() < a["deadline"]:  # the page was reloaded during a quiz: go straight back to it
                 go("play", q_index=a["answers"].index(None) if None in a["answers"] else 0)
@@ -1255,6 +1425,8 @@ def current_user():
         begin_session(google_user(google_email(), st.user.get("name"))["id"])
     if "uid" not in ss:
         return None
+    if not ss.get("keep") and not google_email() and ss.get("token_until", 0) - now() < 86400:
+        keep_after_reload(new_token(ss.uid, KEEP_HOURS * 3600))
     user = one("SELECT * FROM users WHERE id=?", ss.uid)
     if not user or user["banned"]:
         del ss["uid"]
@@ -1415,6 +1587,7 @@ def give_marks(user, result_id, given):
                 if str(comment or "").strip():
                     d["t"] = str(comment).strip()[:300]
         save_sheet(run, x, sheet, x["cut"] if x["cut"] >= 0 else quiz["minus"])
+    log("Marked short answers", f"{person_text(x['user_id'])}: {x['quiz_title']}")
     return True
 
 
@@ -1575,11 +1748,11 @@ def finish_attempt(uid):
                 notes.append(f"{streak} day streak +{XP_STREAK} XP")
             run("UPDATE users SET streak=?, last_day=? WHERE id=?", streak, str(d), uid)
         run("INSERT INTO results(id, user_id, quiz_id, quiz_title, category_id, score, correct, wrong, skipped, seconds,"
-            " xp, xp_note, detail, submitted_at, marks, total_marks, test_type, away, pass_mark, cut, waiting) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
+            " xp, xp_note, detail, submitted_at, marks, total_marks, test_type, away, pass_mark, cut, waiting, timed_out) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", a["id"], uid, a["quiz_id"],
             a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, ", ".join(notes),
             json.dumps(detail), ended, round(marks, 2), total_marks, a["test_type"],
-            a["away"] if a["watch"] else -1, a["pass_mark"], a["minus"], done["waiting"])
+            a["away"] if a["watch"] else -1, a["pass_mark"], a["minus"], done["waiting"], int(now() >= a["deadline"]))
         if a["test_type"] == PRACTICE:  # answer sheets are big, and there is no limit of attempts
             run("UPDATE results SET detail='[]' WHERE user_id=? AND quiz_id=? AND detail<>'[]' AND id NOT IN (SELECT id FROM results "
                 "WHERE user_id=? AND quiz_id=? ORDER BY submitted_at DESC, id DESC LIMIT ?)", uid, a["quiz_id"], uid, a["quiz_id"], KEEP_SHEETS)
@@ -1696,7 +1869,7 @@ def mistakes(user, quiz_id=None):
     """Questions the student got wrong or skipped in the latest attempt of each paper whose answers may be seen."""
     quizzes, paused = {q["id"]: q for q in live_quizzes(user)}, paused_papers(user)
     seen, out = set(), {}
-    for r in rows("SELECT r.quiz_id, r.detail FROM results r WHERE r.user_id=? AND (?='' OR r.quiz_id=?) AND r.submitted_at="
+    for r in rows("SELECT r.quiz_id, r.detail FROM results r WHERE r.user_id=? AND (?='' OR r.quiz_id=?) AND r.detail<>'[]' AND r.submitted_at="
                   "(SELECT MAX(x.submitted_at) FROM results x WHERE x.quiz_id=r.quiz_id AND x.user_id=r.user_id) ORDER BY r.submitted_at DESC LIMIT 60",
                   user["id"], quiz_id or "", quiz_id or ""):
         if r["quiz_id"] in seen or r["quiz_id"] in paused or not review_open(quizzes.get(r["quiz_id"])):
@@ -1986,8 +2159,9 @@ def teacher_save_student(user, uid, name, classes, password=""):
     if not teacher_classes(user) or not classes or not all(is_own_class(user, c) for c in classes):
         return "Choose at least one of your classes."
     error = check_person(name, "", "")
-    if error or (password and len(password) < MIN_PASSWORD):
-        return error or f"Password must be at least {MIN_PASSWORD} characters."
+    error = error or (check_password(password, name) if password else None)
+    if error:
+        return error
     hashed = hash_pw(password) if password else ""
     with tx() as run:
         old = next(iter(dicts(run("SELECT id, role, class_name FROM users WHERE id=?", uid))), None)
@@ -1996,8 +2170,10 @@ def teacher_save_student(user, uid, name, classes, password=""):
         kept = [c for c in split_classes(old["class_name"]) if not is_own_class(user, c) or c in classes]
         run("UPDATE users SET name=?, class_name=? WHERE id=? AND role='student'", name, join_classes(kept + list(classes)), uid)
         if hashed:
-            run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=? AND role='student'", hashed, uid)
+            run("UPDATE users SET pw=?, fails=0, locked_until=0, known_fails=0, known_until=0 WHERE id=? AND role='student'", hashed, uid)
             run("DELETE FROM tokens WHERE user_id=?", uid)
+    if hashed:
+        log("Set a new password", person_text(uid))
     return None
 
 
@@ -2016,8 +2192,9 @@ def teacher_users(user):
             name = a.text_input("Name", max_chars=80, key=f"mn_{ver}")
             roll = b.text_input("Roll No (leave empty for an automatic number)", max_chars=40, key=f"mr_{ver}",
                                 placeholder=f"Automatic, like {ROLL_PREFIX['student']}-101")
+            a, b = st.columns(2)
             classes = a.multiselect("Classes (one or more)", mine, mine if len(mine) == 1 else [], placeholder="Choose", key=f"mc_{ver}")
-            password = b.text_input("Password (6 or more characters)", max_chars=200, key=f"mp_{ver}")
+            password = b.text_input("Password (8 or more characters)", max_chars=200, key=f"mp_{ver}")
             sent = st.form_submit_button(":material/add: Add student", type="primary", width="stretch")
         if sent:
             uid, error = teacher_add_student(user, name, roll, password, classes)
@@ -2500,7 +2677,7 @@ TROPHY = drawing("""<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden=
 <path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>""")
 CROWN = drawing("""<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>""", "First place")
 
-# Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
+# Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 only as a small accent (today, marked, waiting).
 # Answer options and question numbers look like the bubbles of a printed answer sheet.
 CSS = """<style>
 @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Poppins:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
@@ -2521,9 +2698,13 @@ header[data-testid="stHeader"]{background:transparent}
 .stApp button[kind="secondary"]:hover{border-color:#4F46E5;background:#F5F5FF}
 .stApp button:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
 .stApp button:disabled{opacity:.45}
-.stApp [class*="st-key-cta_"] button{background:#F97316;border-color:#F97316;color:#1B1B3A}
-.stApp [class*="st-key-cta_"] button p{color:#1B1B3A}
-.stApp [class*="st-key-cta_"] button:hover{background:#EA6A0C;border-color:#EA6A0C}
+.stApp [class*="st-key-cta_"] button{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.stApp [class*="st-key-cta_"] button p{color:#fff}
+.stApp [class*="st-key-cta_"] button:hover{background:#4338CA;border-color:#4338CA}
+/* Play in a list of papers is quiet. Only the next test has the strong button */
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button{background:#EEF0FF;border-color:#EEF0FF}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button p{color:#3730A3}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button:hover{background:#E0E3FF;border-color:#4F46E5}
 [class*="st-key-opt_"] button{justify-content:flex-start;text-align:left;padding:10px 14px;min-height:54px}
 [class*="st-key-opt_"] button>div{justify-content:flex-start;width:100%}
 [class*="st-key-opt_"] button p{text-align:left;font-size:1.02rem;font-weight:600}
@@ -2563,6 +2744,21 @@ header[data-testid="stHeader"]{background:transparent}
  .stApp:has(.st-key-side_nav) [data-testid="stMainBlockContainer"]{max-width:none;padding:1.6rem max(2rem,calc((100vw - 1328px)/2)) 4rem max(260px,calc(228px + (100vw - 1328px)/2))}
  .st-key-row_head,.st-key-row_anav{display:none}}
 @media(max-width:999px){.st-key-side_nav{display:none}}
+/* the answer sheet: options and questions are bubbles, like in an exam */
+.stApp [class*="st-key-opt_"] button{border-width:2px;border-color:#DCDDEA;border-radius:12px;min-height:58px}
+.stApp [class*="st-key-opt_"] button:hover{border-color:#4F46E5}
+.stApp [class*="st-key-opt_"] button[kind="primary"]{background:#EEF0FF;border-color:#4F46E5}
+.stApp [class*="st-key-opt_"] button[kind="primary"] p{color:#1B1B3A;font-weight:700}
+.stApp [class*="st-key-opt_"] button[kind="primary"] p strong{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.q-sheet{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
+.q-sheet i{width:26px;height:26px;border-radius:50%;border:2px solid #B9BCE8;background:#fff;color:#5B5D78;display:grid;place-items:center;
+ font-style:normal;font-weight:700;font-size:.72rem;line-height:1;font-variant-numeric:tabular-nums}
+.q-sheet .q-on{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-sheet .q-flag{border-color:#F97316;border-style:dashed}
+.q-sheet .q-now{outline:3px solid #F97316;outline-offset:1px}
+/* one colour for each subject */
+.q-c0{--tint:#D3DAFF}.q-c1{--tint:#BFE7FD}.q-c2{--tint:#FFDDB8}.q-c3{--tint:#C4F3D5}.q-c4{--tint:#E3DBFF}.q-c5{--tint:#FFD6E4}
+.stApp .q-tile[class*="q-c"]{background:var(--tint);border-radius:12px}.q-head:has(>.q-tile){align-items:flex-start}
+[class*="st-key-tile_"] .q-tile{width:56px;height:56px;margin:0 auto;display:grid;place-items:center}
 /* dashboard */
 .q-task{display:flex;gap:12px;align-items:flex-start}.q-task>span{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #F97316;margin-top:7px}
 .q-task .q-meta{overflow-wrap:anywhere}
@@ -2578,7 +2774,7 @@ header[data-testid="stHeader"]{background:transparent}
 .q-week .q-on{background:#fff;border-color:#fff;color:#312E81}.q-week .q-now{border-color:#F97316;box-shadow:0 0 0 2px #F9731666}
 .q-hero small{font-size:.88rem;color:#D5D7F7}
 .q-hero .q-crew{align-self:flex-end}.q-hero .q-crew figure{width:104px}.q-hero .q-crew figure:nth-child(n+3){display:none}.q-hero .q-crew.q-one figure{width:210px}
-[class*="st-key-card_next_"]{border:2px solid #F97316}
+[class*="st-key-card_next_"]{border:2px solid #4F46E5}
 .st-key-tabs_short button p{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.88rem;line-height:1.25;padding:5px 0}.st-key-tabs_short button p span{font-size:1.5rem;color:#4F46E5}
 .stApp .st-key-tabs_short [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));align-items:stretch}
 .stApp .st-key-tabs_short :is(button,[data-testid="stColumn"]>*,.stButton,.stElementContainer){height:100%}.stApp .st-key-tabs_short button,.stApp .st-key-tabs_short button p{white-space:normal;text-align:center}.stApp .st-key-tabs_short button{padding:4px 6px}
@@ -2700,8 +2896,8 @@ header[data-testid="stHeader"]{background:transparent}
 [data-testid="stDialog"] :is(p,li,label,button,h2){font-family:'Nunito','Segoe UI',sans-serif;color:#1B1B3A}
 [data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Poppins','Nunito',sans-serif;font-weight:600}
 [data-testid="stDialog"] [class*="st-key-"] button{border-radius:8px;min-height:44px}[data-testid="stDialog"] button p{font-weight:700}
-[data-testid="stDialog"] [class*="st-key-cta_"] button{background:#F97316;border-color:#F97316}
-[data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#EA6A0C;border-color:#EA6A0C}
+[data-testid="stDialog"] [class*="st-key-cta_"] button{background:#4F46E5;border-color:#4F46E5}[data-testid="stDialog"] [class*="st-key-cta_"] button p{color:#fff}
+[data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#4338CA;border-color:#4338CA}
 .q-pic{display:block;max-width:100%;max-height:340px;margin:12px 0 4px;border-radius:8px}
 .q-empty{border:1px dashed #C9CBDD;border-radius:12px;padding:26px 16px;text-align:center;color:#5B5D78;font-weight:600}
 .q-note{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:14px 16px;margin-bottom:8px;unicode-bidi:plaintext}
@@ -2771,7 +2967,7 @@ body{direction:rtl}
 [role="option"][data-key="__select_all__"]>*::after{content:"__ALL__";font-size:.9rem}[role="listbox"][data-empty] span::after{content:"__NONE__";font-size:.9rem}
 [data-testid="stFileUploaderDropzoneInstructions"]::after{content:"__LIMIT__";color:#5B5D78;font-size:.85rem;line-height:1.75}
 </style>""".replace("__UPLOAD__", UR["Upload"]).replace(
-    "__ALL__", UR["Select all"]).replace("__NONE__", UR["No results"]).replace("__LIMIT__", UR["200MB per file • PNG, JPG, WEBP"])
+    "__ALL__", UR["Select all"]).replace("__NONE__", UR["No results"]).replace("__LIMIT__", UR["10MB per file • PNG, JPG, WEBP"])
 
 
 def use_light_theme():
@@ -2788,15 +2984,6 @@ def use_light_theme():
                     pass  # an option this Streamlit version does not have
     except Exception:
         pass
-
-
-def ur(text):
-    return f'<span class="q-ur" lang="ur">{text}</span>'
-
-
-def also(text):
-    """A line of Urdu under an English text. In Urdu mode the text itself is Urdu already."""
-    return "" if urdu() else "<br>" + ur(text)
 
 
 def grade_tag(score):
@@ -2988,13 +3175,25 @@ def flash(text):
     st.session_state.flash = text
 
 
+def tint(title):
+    """Each subject always has the same one of six colours (.q-c0 to .q-c5)."""
+    return f"q-c{zlib.crc32(f'109{title.lower()}'.encode()) % 6}"
+
+
+def bubbles(a, now_at):
+    """The answer sheet of a running quiz: one bubble for each question. Filled: answered, orange: marked for later, ring: this question."""
+    return '<div class="q-sheet" aria-hidden="true">' + "".join(
+        f'<i class="{"q-on " if x is not None else ""}{"q-flag " if n in a["flags"] else ""}{"q-now" if n == now_at else ""}">{n + 1}</i>'
+        for n, x in enumerate(a["answers"])) + "</div>"
+
+
 def stats_row(items):
     st.html('<div class="q-stats">' + "".join(
         f'<div class="q-stat"><b>{iso(esc(v))}</b><span>{esc(k)}</span></div>' for k, v in items) + "</div>")
 
 
 def initials(name):
-    return esc("".join(w[0] for w in name.split()[:2]).upper() or "?")
+    return esc("".join([w[0] for w in re.findall(r"\w+", name)][:2]).upper() or "?")
 
 
 STATUS_MAX = 80
@@ -3063,8 +3262,8 @@ def avatar_data(upload):
 def auth_page():
     ss = st.session_state
     mode = ss.setdefault("auth", "login")
-    titles = {"login": (t("Welcome Back!"), t("Login to continue your learning journey") + also("اپنی تعلیم کا سفر جاری رکھیں")),
-              "signup": (t("Create your account"), t("Join Qwizly and start earning XP") + also("نیا اکاؤنٹ بنائیں اور پڑھائی شروع کریں")),
+    titles = {"login": (t("Welcome Back!"), t("Login to continue your learning journey")),
+              "signup": (t("Create your account"), t("Join Qwizly and start earning XP")),
               "forgot": (t("Reset password"), t("We will email you a 6 digit code"))}
     with st.container(key="login_page"):
         left, right = st.columns([6, 5], gap="large")
@@ -3114,7 +3313,7 @@ def auth_forms(ss, mode):
         with st.form("signup"):
             name = st.text_input(t("Name"), max_chars=80)
             email = st.text_input(t("Email (optional)"), max_chars=200)
-            password = st.text_input(t("Password (6 or more characters)"), type="password", max_chars=200)
+            password = st.text_input(t("Password (8 or more characters)"), type="password", max_chars=200)
             again = st.text_input(t("Confirm password"), type="password", max_chars=200)
             classes = st.multiselect(t("Class (you can choose more than one)"), class_names(), placeholder=t("Choose your class"))
             st.caption(t("You get your Roll No automatically after you sign up."))
@@ -3134,7 +3333,7 @@ def auth_forms(ss, mode):
 
     else:
         if not smtp_ready():
-            st.info(t("Password emails are not set up yet. Please ask your admin to set a new password for you."))
+            st.info(t("Password emails are not set up yet. Please ask your teacher or the school to give you a new password."))
         elif not ss.get("otp_email"):
             with st.form("otp_send"):
                 email = st.text_input(t("Email"), max_chars=200)
@@ -3150,7 +3349,7 @@ def auth_forms(ss, mode):
             st.success(t("If {email} has an account, a code is on its way.", email=md(ss.otp_email)))
             with st.form("otp_check"):
                 code = st.text_input(t("6 digit code"), max_chars=6)
-                password = st.text_input(t("New password (6 or more characters)"), type="password", max_chars=200)
+                password = st.text_input(t("New password (8 or more characters)"), type="password", max_chars=200)
                 sent = st.form_submit_button(t("Change password"), type="primary", width="stretch")
             if sent:
                 error = reset_with_otp(ss.otp_email, code, password)
@@ -3225,7 +3424,8 @@ def start_box(user, q):
              t("A wrong answer cuts {cut} marks. A skipped question cuts nothing.", cut=num(q["minus"])) +
              (" " + t("A typed answer never cuts marks.") if q["typed"] else "") if q["minus"] else
              t("There is no cut for a wrong answer, so try every question."),
-             (t("This is your last attempt.") if left == 1 else t("You have {n} attempts left.", n=left)) if q["max_attempts"] else
+             (t("This is your last attempt.") if left == 1 else t("You have {n} attempts left.", n=left)) + " " +
+             t("Started by mistake? You can leave once, in the first minute and before your first answer.") if q["max_attempts"] else
              t("This is a practice paper. Take it as often as you like. The result does not count with your regular tests.") if q["test_type"] == PRACTICE else
              t("You can take this quiz again."),
              t("Your answers are saved after every tap.")]
@@ -3233,6 +3433,8 @@ def start_box(user, q):
         rules.append(t("Some answers are typed. A typed answer is saved when you tap outside the box or go to another question."))
     if q["short"]:
         rules.append(t("Your teacher marks the short answers. Your result is complete after that."))
+    if q["late_answers"]:
+        rules.append(t("You can see the correct answers after the paper closes."))
     if q["pass_mark"]:
         rules.append(t("You need {percent} or more to pass.", percent=f"{num(q['pass_mark'])}%"))
     if q["watch"]:
@@ -3260,9 +3462,9 @@ def quiz_cards(user, quizzes, where):
             best = f'<div class="q-meta">{t("Best score: {score}", score="<b>" + format(q["best"], "g") + "%</b>")}{grade_tag(q["best"])}</div>' if q["best"] is not None else \
                 f'<div class="q-meta">{t(WAITING)}</div>' if q["used"] else ""
             last = f'<span class="q-tag q-Hard">{t("Closes soon")}</span>' if q["group"] == "open" and 0 < q["closes"] - now() < 86400 else ""
-            st.html(f'<div class="q-name">{esc(q["icon"])} {iso(esc(q["title"]))}'
+            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"])}">{esc(q["icon"])}</div><div><div class="q-name">{iso(esc(q["title"]))}'
                     f'<span class="q-tag q-{q["difficulty"]}">{t(q["difficulty"])}</span>{last}</div>'
-                    f'<div class="q-meta">{facts_html(facts)}</div>{best}')
+                    f'<div class="q-meta">{facts_html(facts)}</div>{best}</div></div>')
             if q["group"] == "open":
                 a, b = st.container(key=f"row_go_{where}_{q['id']}").columns(2) if q["used"] else (st, st)
                 if a.button(t(":material/replay: Play again" if q["used"] else ":material/play_arrow: Play"), key=f"cta_{where}_{q['id']}",
@@ -3356,7 +3558,7 @@ def home_page(user):
             for col, c in zip(st.columns(3), cats[i:i + 3]):
                 with col, st.container(key=f"tile_{c['id']}"):
                     icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
-                    st.html(f'<div class="q-tile">{icon}</div>')
+                    st.html(f'<div class="q-tile {tint(c["title"])}">{icon}</div>')
                     st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
                               kwargs={"cat_filter": c["title"]})
                     papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming" and q["test_type"] != PRACTICE]
@@ -3435,31 +3637,65 @@ def show_timer(deadline, last_look):
     if left <= 0 or (left <= 29 and not last_look):
         st.rerun()  # the full run submits when time is over, or plans the last look
     st.html(f'''<div class="q-line"><span>{t("Time left")}</span><span class="q-time {"q-low" if left < 60 else ""}" role="timer">{clock(left)}</span></div>
-<script>(() => {{ const end = Date.now() + {left} * 1000; clearInterval(window.qwizlyTimer);
+<div aria-hidden="true"><script>(() => {{ const end = Date.now() + {left} * 1000; clearInterval(window.qwizlyTimer);
 window.qwizlyTimer = setInterval(() => {{ const box = document.querySelector(".q-time"); if (!box) return;
 const s = Math.max(0, Math.round((end - Date.now()) / 1000));
 box.textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 box.classList.toggle("q-low", s < 60); const typing = document.activeElement;
-if (s > 0 && s <= 4 && typing && ["INPUT", "TEXTAREA"].includes(typing.tagName)) typing.blur(); }}, 500); }})();</script>''', unsafe_allow_javascript=True)
+if (s > 0 && s <= 4 && typing && ["INPUT", "TEXTAREA"].includes(typing.tagName)) typing.blur(); }}, 500); }})();</script></div>''', unsafe_allow_javascript=True)
 
 
 def watch_page(attempt_id):
     """Counts how often the student leaves the page. The hidden button tells the server."""
     st.button(t("Left the page"), key="away_tick", on_click=count_away, args=(attempt_id,))
-    st.html("""<div></div><script>(() => { if (window.qwizlyAway) document.removeEventListener("visibilitychange", window.qwizlyAway);
+    st.html("""<div aria-hidden="true"><script>(() => { if (window.qwizlyAway) document.removeEventListener("visibilitychange", window.qwizlyAway);
 window.qwizlyAway = () => { const b = document.querySelector(".st-key-away_tick button");
 if (document.visibilityState === "hidden" && b) b.click(); };
-document.addEventListener("visibilitychange", window.qwizlyAway); })();</script>""", unsafe_allow_javascript=True)
+document.addEventListener("visibilitychange", window.qwizlyAway); })();</script></div>""", unsafe_allow_javascript=True)
+
+
+QUIT_SECONDS = 60
+
+
+def may_leave(a):
+    """A quiz that was started by mistake: nothing answered yet, in the first minute. Practice can be left at any time."""
+    return a["test_type"] == PRACTICE or (all(x is None for x in a["answers"]) and now() - a["started_at"] <= QUIT_SECONDS)
+
+
+def leave_quiz(uid, attempt_id):
+    """Drop the attempt without a result. Only once for each paper, or a student could look at the questions again and again."""
+    a = open_attempt(uid)
+    if not a or a["id"] != attempt_id:
+        return
+    if not may_leave(a):
+        flash(t("You can leave only in the first minute, before your first answer."))
+        return
+    with tx() as run:
+        free = a["test_type"] == PRACTICE or run("INSERT INTO quits(user_id, quiz_id) VALUES(?,?) ON CONFLICT DO NOTHING", uid, a["quiz_id"]).rowcount == 1
+        if free:
+            run("DELETE FROM attempts WHERE id=?", attempt_id)
+    if not free:
+        flash(t("You have left this paper before. This time you have to finish it."))
+        return
+    st.session_state.pop("sheet_now", None)
+    quiz_login_over()
+    flash(t("You left the quiz. It does not count as an attempt."))
+    go("home")
+
+
+def quiz_login_over():
+    """The long login was only for the running quiz."""
+    ss = st.session_state
+    if ss.pop("quiz_token", False) and ss.get("token"):
+        execute("DELETE FROM tokens WHERE hash=?", sha(ss.pop("token")))
+        ss.pop("token_until", None)
+        cookie_js("", 0)
 
 
 def submit_quiz(uid):
     result_id = finish_attempt(uid)
-    ss = st.session_state
-    ss.pop("sheet_now", None)
-    if ss.pop("quiz_token", False) and ss.get("token"):  # this login was only for the running quiz
-        execute("DELETE FROM tokens WHERE hash=?", sha(ss.pop("token")))
-        ss.pop("token_until", None)
-        cookie_js("", 0)
+    st.session_state.pop("sheet_now", None)
+    quiz_login_over()
     if result_id:
         go("result", result_id=result_id, party=True)
     else:
@@ -3509,8 +3745,8 @@ def play_page(user):
     q = a["questions"][i]
     st.html(f'<div class="q-name">{iso(esc(a["quiz_title"]))}</div>')
     timer(a["deadline"])
-    st.html(f'<div class="q-line"><span>{t("{n} of {total}", n=i + 1, total=total)}</span><span>{round(100 * (i + 1) / total)}%</span></div>'
-            f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>')
+    st.html(f'<div class="q-line"><span>{t("{n} of {total}", n=i + 1, total=total)}</span></div>' +
+            (bubbles(a, i) if total <= 40 else f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>'))
     worth = f'<div class="q-meta">{points_text(q["p"])}</div>' if q.get("p") else ""
     st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>{worth}')
     typed = text_answer(user["id"], a, i) if q.get("k") in ("blank", "short") else ""
@@ -3533,6 +3769,8 @@ def play_page(user):
             ahead.button(t("Next →"), key="cta_next", type="primary", width="stretch", on_click=move, args=(1,))
         elif ahead.button(t("Finish quiz"), key="cta_submit", type="primary", width="stretch"):
             finish_dialog(user["id"], a)
+    if may_leave(a):
+        st.button(t("Leave this quiz without a result"), key="leave_quiz", type="tertiary", on_click=leave_quiz, args=(user["id"], a["id"]))
     marks = "".join(f".st-key-pal_{n} button{{border-color:#F97316!important;border-style:dashed!important}}" for n in a["flags"])
     st.html(f"<style>.st-key-pal_{i} button{{outline:3px solid #F97316;outline-offset:2px}}{marks}</style>")
     with st.expander(t("All questions ({n} of {total} answered, {marked} marked)" if a["flags"] else "All questions ({n} of {total} answered)",
@@ -3633,6 +3871,8 @@ def result_page(user):
     wait = r["waiting"] > 0
     if wait:
         title = t("Well done, you finished!")
+    if r["timed_out"]:
+        title = t("Time ran out. Your answers were saved.")
     later = t("Your teacher will mark {n} short answer. Come back later to see your result." if r["waiting"] == 1 else
               "Your teacher will mark {n} short answers. Come back later to see your result.", n=r["waiting"])
     if st.session_state.pop("party", False) and score > BADGE_ABOVE and not wait:
@@ -3653,14 +3893,6 @@ def result_page(user):
         items.insert(2, (t("To be marked"), r["waiting"]))
     stats_row(items)
     st.caption(md(xp_note_text(r["xp_note"])))
-    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
-    if not wait:
-        st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
-    st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
-                       "text/html", width="stretch")
-    if earns_certificate(r):
-        st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
-                           file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
     answers_open = r["detail"] != "[]" and review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
     if answers_open:
         st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
@@ -3670,7 +3902,16 @@ def result_page(user):
     elif r["detail"] == "[]":
         st.info(t("The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed."))
     else:
-        st.info(t("You can review the answers after your last attempt, or when the paper closes."))
+        st.info(t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
+                t("You can review the answers after your last attempt, or when the paper closes."))
+    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
+    if not wait:
+        st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
+    st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
+                       "text/html", width="stretch")
+    if earns_certificate(r):
+        st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
+                           file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
     notes_after_quiz(user, r, answers_open)
     if quiz and quiz["group"] == "open":
         if st.button(t("Retake Quiz"), width="stretch"):
@@ -3850,18 +4091,23 @@ def review_html(detail, first=1, only_wrong=False):
 def review_open(quiz):
     """Correct answers stay hidden while the student can still retake a paper with limited attempts, now or after it opens again.
 
+    With late_answers they stay hidden until the paper is closed and nobody is still writing it.
     `quiz` is a row of live_quizzes, or None when the paper is gone. See also paused_papers."""
+    if quiz and quiz["late_answers"] and (quiz_state(quiz) in ("open", "upcoming") or
+                                          one("SELECT id FROM attempts WHERE quiz_id=? AND deadline>? LIMIT 1", quiz["id"], now())):
+        return False
     return not (quiz and quiz["max_attempts"] and quiz["group"] != "done")
 
 
 def paused_papers(user):
-    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left.
+    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left
+    or the paper shows its answers only after it closes.
 
     Their answers stay hidden too. A teacher often moves a paper to draft only to correct a question."""
     return {x["id"] for x in rows("SELECT q.id FROM results r JOIN quizzes q ON q.id=r.quiz_id LEFT JOIN categories c ON c.id=q.category_id "
-                                  "WHERE r.user_id=? AND q.max_attempts>0 AND (q.closes=0 OR q.closes>?) AND "
+                                  "WHERE r.user_id=? AND (q.max_attempts>0 OR q.late_answers=1) AND (q.closes=0 OR q.closes>?) AND "
                                   "(q.status='draft' OR (q.status='published' AND c.active=0)) "
-                                  "GROUP BY q.id, q.max_attempts HAVING COUNT(*)<q.max_attempts", user["id"], now())}
+                                  "GROUP BY q.id, q.max_attempts, q.late_answers HAVING COUNT(*)<q.max_attempts OR q.late_answers=1", user["id"], now())}
 
 
 def review_page(user):
@@ -3870,7 +4116,7 @@ def review_page(user):
     if not r or not review_open(quiz) or (not quiz and r["quiz_id"] in paused_papers(user)):
         go("home")
         st.rerun()
-    banner(t("Review Answers"), t("Learn from your mistakes.") if urdu() else ur("غلط جوابات دیکھیں"), person="Teacher")
+    banner(t("Review Answers"), t("Learn from your mistakes."), person="Teacher")
     detail = json.loads(r["detail"])
     show = st.radio(t("Show"), ["All questions", "Only my mistakes"], horizontal=True, label_visibility="collapsed", format_func=t)
     st.html(review_html(detail, only_wrong=show != "All questions") or f'<div class="q-empty">{t("No mistakes in this quiz. Excellent!")}</div>')
@@ -3942,7 +4188,7 @@ def photo_and_status(user, mine):
     ver = st.session_state.get("face_no", 0)
     with st.expander(t(":material/add_a_photo: Photo and status"), expanded=False):
         with st.form("face"):
-            upload = st.file_uploader(t("Profile photo"), type=["png", "jpg", "jpeg", "webp"], key=f"face_{ver}")
+            upload = file_box(t("Profile photo"), 10, type=["png", "jpg", "jpeg", "webp"], key=f"face_{ver}")
             drop = st.checkbox(t("Remove my photo"), key=f"facedrop_{ver}") if mine.get("photo") else False
             status = st.text_input(t("Status"), mine.get("status", ""), max_chars=STATUS_MAX, key=f"status_{ver}",
                                    placeholder=t("For example: Preparing for the pharmacology test"))
@@ -4057,8 +4303,8 @@ def edit_profile(user):
                 classes = st.multiselect(t("Class (you can choose more than one)"), class_names(mine), mine, placeholder=t("Choose your class"))
             if st.form_submit_button(t("Save"), type="primary"):
                 name = " ".join(name.split())
-                if len(name) < 2:
-                    st.error(t("Enter your name."))
+                if check_person(name, "", ""):
+                    st.error(check_person(name, "", ""))
                 else:
                     execute("UPDATE users SET name=?, class_name=? WHERE id=?", name, join_classes(classes), user["id"])
                     flash(t("Profile saved."))
@@ -4069,16 +4315,17 @@ def change_password(user):
     with st.expander(t("Change password")):
         with st.form("password", clear_on_submit=True):
             old = st.text_input(t("Current password"), type="password", max_chars=200)
-            new = st.text_input(t("New password (6 or more characters)"), type="password", max_chars=200)
+            new = st.text_input(t("New password (8 or more characters)"), type="password", max_chars=200)
             if st.form_submit_button(t("Change"), type="primary"):
                 if not check_pw(old, user["pw"]):
                     st.error(t("Current password is wrong."))
-                elif len(new) < MIN_PASSWORD:
-                    st.error(t("Password must be at least {n} characters.", n=MIN_PASSWORD))
+                elif check_password(new, user["roll_no"], user["name"], real_email(user)):
+                    st.error(check_password(new, user["roll_no"], user["name"], real_email(user)))
                 else:
                     with tx() as run:
                         run("UPDATE users SET pw=? WHERE id=?", hash_pw(new), user["id"])
                         run("DELETE FROM tokens WHERE user_id=?", user["id"])
+                    st.session_state.pop("keep", None)  # this browser gets a new one with the next tap
                     st.success(t("Password changed."))
 
 
@@ -4299,8 +4546,8 @@ def to(page, **extra):
         st.session_state[key] = value
 
 
-def page_head(title, text, urdu=""):
-    st.html(f'<div class="q-page"><div><h2>{esc(title)}</h2><p>{esc(text)}</p></div>{ur(urdu) if urdu else ""}</div>')
+def page_head(title, text):
+    st.html(f'<div class="q-page"><div><h2>{esc(title)}</h2><p>{esc(text)}</p></div></div>')
 
 
 def kpis(items):
@@ -4344,6 +4591,9 @@ def dashboard_tasks(user, papers, own, args):
         out.append((f"{count(len(drafts), 'draft paper')} not published yet", ", ".join(q["title"] for q in drafts[:3]) + (" and more" if len(drafts) > 3 else ""),
                     "Open papers", "papers", {"papers_show": "Draft"}))
     if user["role"] == "admin":
+        if switch("daily") and not one("SELECT id FROM bank WHERE daily=1 LIMIT 1"):
+            out.append(("Daily challenge is not running yet", "Mark at least 5 bank questions for it, or turn it off in School.", "Question bank",
+                        "questions", {"q_view": BANK}))
         last = one("SELECT v FROM settings WHERE k='last_backup'")
         days = (now() - int(last["v"])) // 86400 if last else None
         if days is None or days >= BACKUP_DAYS:
@@ -4380,7 +4630,7 @@ def open_papers(user, papers):
 def admin_dashboard(user):
     boss = user["role"] == "admin"
     own, args = own_results(user)
-    page_head(f"Hello, {user['name'].split()[0]}!", day_text(today()) + ". Here is what needs you today.", "کنٹرول پینل — تمام کام ایک جگہ")
+    page_head(f"Hello, {user['name'].split()[0]}!", day_text(today()) + ". Here is what needs you today.")
     papers = staff_quizzes(user)
     days = [today() - timedelta(days=n) for n in range(13, -1, -1)]
     recent = rows("SELECT r.submitted_at, r.score, r.waiting, r.test_type FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
@@ -4415,7 +4665,7 @@ def admin_dashboard(user):
             with st.container(key=f"row_task{n}"):
                 a, b = st.columns(2)
                 a.html(f'<div class="q-task"><span></span><div><div class="q-name">{esc(title)}</div><div class="q-meta" dir="auto">{esc(detail)}</div></div></div>')
-                b.button(label, key=f"task_{page}" if page != "questions" else "cta_reports", width="stretch", on_click=to, args=(page,), kwargs=extra)
+                b.button(label, key=f"task_{page}" if page != "questions" else "cta_reports" if extra["q_view"] == REPORTS else "task_daily", width="stretch", on_click=to, args=(page,), kwargs=extra)
         if not tasks:
             st.html('<div class="q-empty">Everything is done. Nothing waits for you.</div>')
     with right, st.container(border=True, key="card_open"):
@@ -4451,14 +4701,19 @@ def admin_dashboard(user):
 # ---- categories
 def icon_data(upload):
     """Returns (data uri, error) for an uploaded PNG, JPG or WebP."""
+    from PIL import Image, ImageOps
     data = upload.getvalue()
-    if len(data) > 200_000:
-        return "", "Icon must be smaller than 200 KB."
-    kind = ("png" if data.startswith(b"\x89PNG") else "jpeg" if data.startswith(b"\xff\xd8") else
-            "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else "")
-    if not kind:
+    if len(data) > 10_000_000:
+        return "", "Icon must be smaller than 10 MB."
+    try:
+        picture = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        picture = picture.convert("RGBA" if "A" in picture.getbands() or "transparency" in picture.info else "RGB")
+        picture.thumbnail((400, 400))  # it is shown small, and it is loaded on every page
+        out = io.BytesIO()
+        picture.save(out, "WEBP", quality=88)
+    except Exception:
         return "", "Icon must be a PNG, JPG or WebP image."
-    return f"data:image/{kind};base64," + base64.b64encode(data).decode(), None
+    return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode(), None
 
 
 def category_form(cat, next_order=1):
@@ -4471,7 +4726,7 @@ def category_form(cat, next_order=1):
         icons = ICONS if c["icon"] in ICONS else [c["icon"]] + ICONS
         icon = a.selectbox("Icon", icons, index=icons.index(c["icon"]))
         order = b.number_input("Display order", 0, 999, int(c["sort_order"]))
-        upload = st.file_uploader("Your own icon image (optional)", type=["png", "jpg", "jpeg", "webp"])
+        upload = file_box("Your own icon image (optional)", 10, type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove icon image") if c["image"] else False
         st.markdown("**Who can see this category and its papers?**")
         classes = st.multiselect("Classes", class_names(old_classes), old_classes, placeholder="Choose classes")
@@ -4553,10 +4808,10 @@ def admin_categories(user):
 
 # ---- create paper
 PAPER_COLUMNS = ["title", "category_id", "difficulty", "test_type", "minutes", "question_count", "marks", "minus",
-                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark"]
+                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark", "late_answers"]
 NEW_PAPER = {"title": "", "category_id": "", "difficulty": "Easy", "test_type": "Daily", "minutes": 15, "question_count": 0,
              "marks": 1, "minus": 0, "max_attempts": 1, "opens": 0, "closes": 0, "randomize": 1, "mix_options": 1,
-             "classes": "", "watch": 0, "pass_mark": 0}
+             "classes": "", "watch": 0, "pass_mark": 0, "late_answers": 0}
 
 
 def paper_settings(q, key, names, user=None):
@@ -4610,6 +4865,9 @@ def paper_settings(q, key, names, user=None):
     mix = a.checkbox("Mix the question order", bool(q["randomize"]), key=f"px_{key}")
     mix_options = b.checkbox("Mix the option order", bool(q["mix_options"]), key=f"pq_{key}")
     watch = more.checkbox("Count how often a student leaves the page (students are told before they start)", bool(q["watch"]), key=f"pw_{key}")
+    late = more.checkbox("Show the correct answers only after the paper closes", bool(q["late_answers"]), key=f"pv_{key}",
+                         help="Students see their marks at once, but not the correct answers. Set a closing time above, or press Close in Papers. "
+                              "Until then the answers stay hidden. Practice papers always show them.")
     new_category = " ".join(new_category.split())
     error = ("Enter a paper name." if not title.strip() else
              "Enter the new category name." if category == "new" and not new_category else
@@ -4617,7 +4875,7 @@ def paper_settings(q, key, names, user=None):
              "The closing time must be after the opening time." if opens and closes and closes <= opens else None)
     values = dict(zip(PAPER_COLUMNS, (title.strip(), category, level, kind, int(minutes), int(show), float(marks),
                                       float(minus), 0 if kind == PRACTICE else int(tries), opens, closes, int(mix), int(mix_options),
-                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark))))
+                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark), int(late and kind != PRACTICE))))
     error = error or (paper_error(user, values, q if "id" in q else None) if user else None)
     return values, new_category, error
 
@@ -5040,7 +5298,7 @@ def ai_questions(key, ver):
     elif source == "A text":
         text = st.text_area("Paste a part of the book or your notes", height=220, max_chars=200_000, key=f"aitext_{key}_{ver}")
     else:
-        upload = st.file_uploader("Word (.docx), PDF or text file", type=["docx", "pdf", "txt"], key=f"aifile_{key}_{ver}")
+        upload = file_box("Word (.docx), PDF or text file", 20, type=["docx", "pdf", "txt"], key=f"aifile_{key}_{ver}")
         if upload:
             data = upload.getvalue()
             mark = sha(upload.name) + hashlib.sha256(data).hexdigest()
@@ -5122,7 +5380,7 @@ def get_questions(key, with_bank=True):
                    "For other questions, choose the Type and write the answer in Correct: True, False, or the accepted answers.")
         return question_table([[""] * 8 for _ in range(10)], f"typed_{key}_{ver}")
     if how.startswith(":material/upload_file:"):
-        upload = st.file_uploader("Word (.docx), PDF, Excel (.xlsx), CSV or text file",
+        upload = file_box("Word (.docx), PDF, Excel (.xlsx), CSV or text file", 20,
                                   type=["docx", "pdf", "xlsx", "csv", "txt"], key=f"file_{key}_{ver}")
         sample = pd.DataFrame([["What is 2 + 2?", "3", "4", "5", "6", "", "B", "2 + 2 = 4", "MCQ", ""],
                                ["The sun is a star.", "", "", "", "", "", "True", "", "True or False", ""],
@@ -5169,8 +5427,7 @@ def get_questions(key, with_bank=True):
 
 
 def admin_create(user):
-    page_head("Create a paper", "Choose the details, add your own MCQs, then publish it for students.",
-         "ورڈ فائل اپ لوڈ کریں — سسٹم خود سوالات اور جواب چیک کرے گا")
+    page_head("Create a paper", "Choose the details, add your own MCQs, then publish it for students.")
     boss = user["role"] == "admin"
     ver = st.session_state.get("paper_no", 0)
     names = {c["id"]: f"{c['icon']} {c['title']}" for c in rows("SELECT * FROM categories ORDER BY sort_order, title")}
@@ -5243,6 +5500,7 @@ def quiz_form(quiz, user=None):
 
 
 def delete_quiz(quiz_id):
+    title = (one("SELECT title FROM quizzes WHERE id=?", quiz_id) or {}).get("title", quiz_id)
     # a teacher's own try does not count, because a teacher with classes cannot see and mark it
     if (one("SELECT r.id FROM results r JOIN users u ON u.id=r.user_id WHERE r.quiz_id=? AND r.waiting>0 AND u.role='student' LIMIT 1", quiz_id) or
             one("SELECT id FROM attempts WHERE quiz_id=? AND questions LIKE ? LIMIT 1", quiz_id, '%"k": "short"%')):  # the sheet decides, the paper can have changed
@@ -5252,6 +5510,7 @@ def delete_quiz(quiz_id):
         run("DELETE FROM questions WHERE quiz_id=?", quiz_id)
         run("DELETE FROM reports WHERE quiz_id=?", quiz_id)
         run("DELETE FROM quizzes WHERE id=?", quiz_id)
+    log("Deleted a paper", title)
     flash("Paper deleted. Students keep their old results.")
 
 
@@ -5269,7 +5528,7 @@ def set_status(user, quiz_id, status):
 
 
 def admin_papers(user):
-    page_head("Papers", "Edit, publish, close or delete your papers.", "روزانہ، ہفتہ وار اور ماہانہ امتحان")
+    page_head("Papers", "Edit, publish, close or delete your papers.")
     st.button(":material/add_circle: Create a new paper", key="cta_new", type="primary", on_click=to, args=("create",))
     quizzes = staff_quizzes(user)
     a, b = st.columns(2)
@@ -5291,12 +5550,13 @@ def admin_papers(user):
             more += ["for " + ", ".join(json.loads(q["classes"]))] if q["classes"] else []
             limit = audience_text(q["cat_classes"], q["cat_students"])
             more += ["category " + limit] if limit else []
+            more += ["answers shown after closing"] if q["late_answers"] else []
             more += ["counts leaving the page"] if q["watch"] else []
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
             main_facts = [q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
                           f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"]
-            st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
+            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"] or "")}">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
                     f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
                     f'<div class="q-meta">{facts_html(main_facts)}</div>'
                     f'<div class="q-meta">{facts_html(more)}</div></div></div>')
@@ -5345,7 +5605,7 @@ def question_form(quiz_id, item, user=None):
         text = st.text_area("Question", q["question"], max_chars=2000, key=f"qt_{key}")
         if q["image"]:
             st.html(picture_html(q["image"]))
-        upload = st.file_uploader("Picture or diagram (optional)", type=["png", "jpg", "jpeg", "webp"], key=f"qi_{key}")
+        upload = file_box("Picture or diagram (optional)", 10, type=["png", "jpg", "jpeg", "webp"], key=f"qi_{key}")
         drop = st.checkbox("Remove the picture", key=f"qd_{key}") if q["image"] else False
         filled = []
         if kind == "mcq":
@@ -5524,6 +5784,7 @@ def close_report(question_id):
 
 def run_mark_again(question_id):
     changed, unclear = mark_again(question_id)
+    log("Marked a question again", f"{count(changed, 'result')} changed")
     flash((f"Marked again: {count(changed, 'result')} changed." if changed else "No result had to change.") +
           (f" {count(unclear, 'result')} could not be matched, because the options are too different now." if unclear else ""))
 
@@ -5658,7 +5919,10 @@ def report_html(report):
 
 
 def delete_result(result_id, quiz_id):
+    x = one("SELECT user_id, quiz_title, score FROM results WHERE id=? AND quiz_id=?", result_id, quiz_id)
     execute("DELETE FROM results WHERE id=? AND quiz_id=?", result_id, quiz_id)
+    if x:
+        log("Deleted an attempt", f"{person_text(x['user_id'])}: {x['quiz_title']}, {x['score']:g}%")
     flash("Attempt deleted with its XP. The student can take this paper again.")
 
 
@@ -5718,7 +5982,7 @@ def to_mark(user, waiting):
 
 
 def admin_results(user):
-    page_head("Results", "Ranking and answer sheets of each paper, and report cards for a whole term.", "تمام نتائج")
+    page_head("Results", "Ranking and answer sheets of each paper, and report cards for a whole term.")
     view = st.radio("Results of", [ONE_PAPER, ":material/workspace_premium: Term report cards"], horizontal=True,
                     label_visibility="collapsed", key="results_of")
     if view.startswith(":material/workspace_premium:"):
@@ -5772,7 +6036,6 @@ def admin_results(user):
                            XLSX)
     elif view.startswith(":material/query_stats:"):
         st.caption("Hardest questions first.")
-        st.html(ur("مشکل سوالات سب سے پہلے"))
         st.html(report_html(question_report([json.loads(f["detail"]) for f in rows(
             f"SELECT r.detail FROM results r JOIN users u ON u.id=r.user_id WHERE r.quiz_id=?{mine}", quiz["id"], *args)])))
     elif view == NOT_TAKEN:
@@ -6035,7 +6298,7 @@ def parent_students(user, uid=""):
     """{id: student} with phone and active link: every student for the admin, students of the own classes for a teacher.
 
     The staff account is read again here, so every button checks the present role and classes."""
-    found = rows("""SELECT u.id, u.name, u.roll_no, u.class_name, u.phone, u.banned, COALESCE(p.token,'') AS token,
+    found = rows("""SELECT u.id, u.name, u.roll_no, u.class_name, u.phone, u.banned, COALESCE(p.token,'') AS digest, COALESCE(p.sealed,'') AS sealed,
                     s.role AS staff_role, s.class_name AS staff_classes FROM users u
                     JOIN users s ON s.id=? AND s.banned=0 AND s.role IN ('admin','teacher')
                     LEFT JOIN parent_links p ON p.user_id=u.id
@@ -6045,33 +6308,39 @@ def parent_students(user, uid=""):
         own = {c.casefold() for c in split_classes(u["staff_classes"])}
         return u["staff_role"] == "admin" or any(c.casefold() in own for c in split_classes(u["class_name"]))
 
-    return {u["id"]: u for u in found if mine(u)}
+    # `digest` tells that there is a link. `token` is the link itself, or '' when it cannot be shown any more
+    return {u["id"]: {**u, "token": unseal(u["sealed"], u["digest"]) if u["digest"] else ""} for u in found if mine(u)}
 
 
 def make_links(user, ids):
     """New links for the students who have none. Active links stay as they are."""
     have = parent_students(user)
-    ids = [i for i in ids if i in have and not have[i]["token"] and not have[i]["banned"]]
+    ids = [i for i in ids if i in have and not have[i]["digest"] and not have[i]["banned"]]
     with tx() as run:
         for i in range(0, len(ids), 200):
             part = ids[i:i + 200]
-            run("INSERT INTO parent_links(user_id, token, created_by, created_at) VALUES " + ",".join(["(?,?,?,?)"] * len(part)) +
-                " ON CONFLICT DO NOTHING", *(v for uid in part for v in (uid, pysecrets.token_urlsafe(32), user["id"], now())))
+            tokens = [pysecrets.token_urlsafe(32) for _ in part]
+            run("INSERT INTO parent_links(user_id, token, sealed, created_by, created_at) VALUES " + ",".join(["(?,?,?,?,?)"] * len(part)) +
+                " ON CONFLICT DO NOTHING", *(v for uid, token in zip(part, tokens) for v in (uid, sha(token), seal(token), user["id"], now())))
+    log("Created parent links", count(len(ids), "student"))
     flash(f"{count(len(ids), 'parent link')} created.")
 
 
 def renew_link(user, uid):
     """The old link stops working at once."""
     if uid in parent_students(user, uid):
-        execute("INSERT INTO parent_links(user_id, token, created_by, created_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE "
-                "SET token=excluded.token, created_by=excluded.created_by, created_at=excluded.created_at",
-                uid, pysecrets.token_urlsafe(32), user["id"], now())
+        token = pysecrets.token_urlsafe(32)
+        execute("INSERT INTO parent_links(user_id, token, sealed, created_by, created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE "
+                "SET token=excluded.token, sealed=excluded.sealed, created_by=excluded.created_by, created_at=excluded.created_at",
+                uid, sha(token), seal(token), user["id"], now())
+        log("Renewed a parent link", person_text(uid))
         flash("New link created. The old link does not work any more. Send the new link to the parent.")
 
 
 def cancel_link(user, uid):
     if uid in parent_students(user, uid):
         execute("DELETE FROM parent_links WHERE user_id=?", uid)
+        log("Cancelled a parent link", person_text(uid))
         flash("Link cancelled. It does not work any more.")
 
 
@@ -6124,7 +6393,7 @@ def parent_messages(user, best):
         listed = [b for b in listed if for_class(wanted, have[b["user_id"]]["class_name"])]
     if switch("parent_links"):
         shown = {b["user_id"] for b in listed}
-        missing = [i for i, u in have.items() if not u["token"] and not u["banned"] and
+        missing = [i for i, u in have.items() if not u["digest"] and not u["banned"] and
                    (i in shown or for_class(wanted, u["class_name"]))]
         if missing:
             st.button(f":material/add_link: Create {count(len(missing), 'missing parent link')}", key="make_links", on_click=make_links,
@@ -6168,11 +6437,16 @@ def parent_box(user, student):
         if u["banned"]:
             st.caption("This student is blocked, so a parent link does not work.")
             return
-        if not u["token"]:
+        if not u["digest"]:
             st.caption("With a private link the parent can see the results of this student, without a login. The page can only be read.")
             st.button(":material/add_link: Create parent link", key="link_new", on_click=make_links, args=(user, [uid]))
             return
         link = active_link(u)
+        if not u["token"]:
+            st.info("The link of this parent still works, but it cannot be shown again, because the secrets of the app have changed. "
+                    "To send it again, make a new link.")
+            confirm("Make a new link", f"renew_{uid}", renew_link, user, uid)
+            return
         st.caption("Send this private link only to the parent. Everybody who has it can see the results of this student.")
         st.code(link or f"/?parent={u['token']}", language=None, wrap_lines=True)
         if not link:
@@ -6223,7 +6497,7 @@ def phone_form(user):
         if ss.get("phone_list"):
             st.download_button(":material/download: Download the list", ss.phone_list, "parent_phones.xlsx", XLSX, key="get_phones")
         ver = ss.get("phones_no", 0)
-        upload = st.file_uploader("List with phone numbers", type=["xlsx", "csv"], key=f"phones_{ver}")
+        upload = file_box("List with phone numbers", 5, type=["xlsx", "csv"], key=f"phones_{ver}")
         if upload and st.button("Save phone numbers", type="primary", key="save_phones"):
             good, problems = read_students(upload.name, upload.getvalue())
             saved, more = save_phones(user, good)
@@ -6241,7 +6515,7 @@ def phone_form(user):
 def parent_page(token):
     """What a parent sees with a private link. It only reads: no login, nothing is saved. One button changes the language."""
     u = one("SELECT u.id, u.name, u.roll_no, u.class_name, u.role FROM parent_links p JOIN users u ON u.id=p.user_id "
-            "WHERE p.token=? AND u.role='student' AND u.banned=0", token) if re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token) else None
+            "WHERE p.token=? AND u.role='student' AND u.banned=0", sha(token)) if re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token) else None
     st.html(f'<div class="q-top">{logo(36)}<div>Qwizly<span style="display:block;margin:0;white-space:nowrap">{t("For parents")}</span></div>{school_line()}</div>')
     lang_button("lang_parent", parent=True)
     if not u or not switch("parent_links"):
@@ -6623,7 +6897,7 @@ def bars(items):
 
 
 def admin_analytics(user):
-    page_head("Analytics", "Classes, top students, papers and the questions to teach again.", "مکمل رپورٹ")
+    page_head("Analytics", "Classes, top students, papers and the questions to teach again.")
     own, args = own_results(user)
     left, right = st.columns(2)
     with left, st.container(border=True, key="card_classes"):
@@ -6685,15 +6959,17 @@ def reset_weekly():
 
 
 def delete_user(uid, admin_id):
+    who = person_text(uid)
     with tx() as run:
         for table in ("results", "attempts", "tokens", "profiles", "reports", "remarks", "parent_links", "attendance",
-                      "live_players", "live_answers", "daily_answers", "ai_use"):
+                      "live_players", "live_answers", "daily_answers", "ai_use", "quits"):
             run(f"DELETE FROM {table} WHERE user_id=?", uid)
         run("UPDATE quizzes SET created_by=? WHERE created_by=?", admin_id, uid)
         run("UPDATE bank SET owner=? WHERE owner=?", admin_id, uid)
         run("UPDATE notes SET created_by=? WHERE created_by=?", admin_id, uid)
         run("UPDATE live SET host=? WHERE host=?", admin_id, uid)
         run("DELETE FROM users WHERE id=?", uid)
+    log("Deleted a user with all results", who)
     flash("User deleted.")
 
 
@@ -6701,11 +6977,13 @@ def set_role(uid, role):
     with tx() as run:
         run("UPDATE users SET role=? WHERE id=?", role, uid)
         fill_roll_numbers(run)
+    log(f"Changed the role to {role}", person_text(uid))
     flash("Role changed.")
 
 
 def toggle_ban(uid, banned):
     execute("UPDATE users SET banned=? WHERE id=?", banned, uid)
+    log("Blocked a user" if banned else "Unblocked a user", person_text(uid))
     flash("User blocked." if banned else "User can log in again.")
 
 
@@ -6738,8 +7016,8 @@ def read_students(name, data):
         x["email"] = x["email"].lower()
         x["class_name"] = join_classes(tidy_classes(re.split(r"[,،;|]", x["class_name"]), known))
         error = check_person(x["name"], x["email"], x["roll_no"])
-        if not error and x["password"] and len(x["password"]) < MIN_PASSWORD:
-            error = f"Password must be at least {MIN_PASSWORD} characters."
+        if not error and x["password"]:
+            error = check_password(x["password"], x["roll_no"], x["name"], x["email"])
         x["phone"], bad_phone = clean_phone(x["phone"])
         error = error or bad_phone
         if error:
@@ -6794,10 +7072,12 @@ def add_person_form(role):
         name = a.text_input("Name", max_chars=80, key=f"sn_{key}")
         roll = b.text_input(f"{word} (leave empty for an automatic number)", max_chars=40, key=f"sr_{key}",
                             placeholder=f"Automatic, like {ROLL_PREFIX[role]}-101")
+        a, b = st.columns(2)  # a new row, so the Tab key goes from left to right
         classes = a.multiselect("Classes (one or more)", class_names(), placeholder="Choose, or type a new class", accept_new_options=True,
                                 key=f"sc_{key}")
         email = b.text_input("Email (optional)", max_chars=200, key=f"se_{key}")
-        password = a.text_input("Password (6 or more characters)", max_chars=200, key=f"sp_{key}")
+        a, b = st.columns(2)
+        password = a.text_input("Password (8 or more characters)", max_chars=200, key=f"sp_{key}")
         phone = b.text_input("Parent phone (optional)", max_chars=40, key=f"sph_{key}", help=PHONE_HELP) if role == "student" else ""
         subjects = subjects_box(b, f"sj_{key}") if role == "teacher" else ""
         sent = st.form_submit_button(f":material/add: Add {role}", type="primary", width="stretch")
@@ -6831,7 +7111,7 @@ def import_form():
               {"roll_no": "", "name": "Student Two", "class_name": "10th-A, Entry Test", "password": "", "email": "", "parent_phone": ""}]
     st.download_button(":material/download: Download template", xlsx_bytes({"Students": sample}), "students_template.xlsx", XLSX)
     ver = ss.get("list_no", 0)
-    upload = st.file_uploader("Student list", type=["xlsx", "csv"], key=f"list_{ver}")
+    upload = file_box("Student list", 5, type=["xlsx", "csv"], key=f"list_{ver}")
     if upload:
         good, problems = read_students(upload.name, upload.getvalue())
         if problems:
@@ -6896,7 +7176,7 @@ def delete_class(name):
 
 
 def admin_classes(user):
-    page_head("Classes", "Add your classes and sections. Students choose from this list when they sign up.", "کلاسیں شامل کریں")
+    page_head("Classes", "Add your classes and sections. Students choose from this list when they sign up.")
     left, right = st.columns([2, 3])
     with left:
         st.subheader("Add a class")
@@ -6975,9 +7255,11 @@ def edit_user_form(u):
         roll = b.text_input("Teacher ID" if u["role"] == "teacher" else "Roll No", u["roll_no"], max_chars=40, key=f"ur_{u['id']}",
                             help="If you empty this box, a new automatic number is given." if u["role"] in ROLL_PREFIX else None)
         mine = split_classes(u["class_name"])
+        a, b = st.columns(2)
         classes = a.multiselect("Classes (one or more)", class_names(mine), mine, placeholder="Choose, or type a new class",
                                 accept_new_options=True, key=f"uc_{u['id']}")
         email = b.text_input("Email", real_email(u), max_chars=200, key=f"ue_{u['id']}")
+        a, b = st.columns(2)
         password = a.text_input("New password (leave empty to keep the old one)", type="password", max_chars=200,
                                 key=f"up_{u['id']}_{st.session_state.get('pw_no', 0)}")
         phone = b.text_input("Parent phone (optional)", phone_text(u["phone"]), max_chars=40, key=f"uph_{u['id']}",
@@ -6995,8 +7277,8 @@ def edit_user_form(u):
     error = check_person(name, email, roll) or bad_phone
     if not error and not roll and not email and u["role"] not in ROLL_PREFIX:
         error = "Enter a Roll No or an email."
-    if not error and password and len(password) < MIN_PASSWORD:
-        error = f"Password must be at least {MIN_PASSWORD} characters."
+    if not error and password:
+        error = check_password(password, roll, name, email)
     if not error and one("SELECT id FROM users WHERE id<>? AND (email=? OR (roll_no<>'' AND LOWER(roll_no)=?))",
                          u["id"], email or "#", roll.lower()):
         error = "Another account already uses this Roll No or email."
@@ -7011,17 +7293,39 @@ def edit_user_form(u):
         run("UPDATE users SET phone=? WHERE id=?", phone, u["id"])
         run("UPDATE users SET subjects=? WHERE id=?", subjects, u["id"])
         if password:
-            run("UPDATE users SET pw=?, fails=0, locked_until=0 WHERE id=?", hash_pw(password), u["id"])
+            run("UPDATE users SET pw=?, fails=0, locked_until=0, known_fails=0, known_until=0 WHERE id=?", hash_pw(password), u["id"])
             run("DELETE FROM tokens WHERE user_id=?", u["id"])
+    if password:
+        log("Set a new password", person_text(u["id"]))
     remember_classes(classes)
     st.session_state.pw_no = st.session_state.get("pw_no", 0) + 1
     flash("User saved." + (" Password changed." if password else ""))
     st.rerun()
 
 
+def unlock(uid):
+    execute("UPDATE users SET fails=0, locked_until=0, known_fails=0, known_until=0 WHERE id=?", uid)
+    log("Unlocked a login", person_text(uid))
+    flash("The login is open again.")
+
+
+def locked_box():
+    """Accounts where somebody typed too many wrong passwords in the last 10 minutes."""
+    found = rows("SELECT id, name, roll_no, email, locked_until, known_until FROM users WHERE locked_until>? OR known_until>? LIMIT 20", now(), now())
+    if not found:
+        return
+    with st.container(border=True, key="card_locked"):
+        st.subheader("Locked logins")
+        st.caption("Too many wrong passwords. A login opens by itself after 10 minutes. If a student did not do this, somebody else tried the account.")
+        for u in found:
+            with st.container(key=f"row_task_l{u['id']}"):
+                a, b = st.columns(2)
+                a.html(f'<div class="q-name">{esc(u["name"])}</div><div class="q-meta">{esc(login_name(u))}, until {when(max(u["locked_until"], u["known_until"]))}</div>')
+                b.button("Unlock", key=f"unlock_{u['id']}", width="stretch", on_click=unlock, args=(u["id"],))
+
+
 def admin_users(user):
-    page_head("Users", "Add students, import a class list, make teachers and manage accounts.",
-         "طلباء کے اکاؤنٹس بنائیں، ترمیم کریں یا حذف کریں")
+    page_head("Users", "Add students, import a class list, make teachers and manage accounts.")
     view = st.radio("Users", [":material/group: All users", ":material/co_present: Teachers", ":material/add: Add student", ":material/person_add: Add teacher", ":material/upload: Import class list", ":material/restart_alt: Weekly reset"], horizontal=True,
                     label_visibility="collapsed", key="users_view")
     if view.startswith((":material/add:", ":material/person_add:")):
@@ -7039,6 +7343,7 @@ def admin_users(user):
         confirm("Reset weekly leaderboard", "weekly", reset_weekly)
         return
     teachers = view.startswith(":material/co_present:")
+    locked_box()
     a, b, c = st.columns(3)
     word = a.text_input("Search by name, Roll No or email").strip().lower()
     class_name = b.selectbox("Class", ["All"] + class_names(), key="class_filter")
@@ -7057,7 +7362,8 @@ def admin_users(user):
             st.html('<div class="q-empty">No teachers here yet. Press Add teacher to make an account.</div>')
         return
     st.dataframe(pd.DataFrame([{"Teacher ID" if teachers else "Roll No": u["roll_no"], "Name": u["name"], "Class": u["class_name"],
-                                "Email": real_email(u), "Role": u["role"], "Status": "Blocked" if u["banned"] else "Active",
+                                "Email": real_email(u), "Role": u["role"],
+                                "Status": "Blocked" if u["banned"] else "Locked" if max(u["locked_until"], u["known_until"]) > now() else "Active",
                                 **({"Papers made": u["papers"]} if teachers else
                                    {"Attempts": u["taken"], "Average %": round(float(u["average"]), 1) if u["average"] is not None else None})}
                                for u in found]), hide_index=True)
@@ -7134,7 +7440,7 @@ BACKUP_TABLES = {"users": "Users", "categories": "Categories", "quizzes": "Paper
                  "attendance": "Attendance", "holidays": "Holidays",
                  "reports": "Reported questions",
                  "daily_sets": "Daily challenges", "daily_answers": "Daily challenge answers", "ai_use": "Use of the AI question maker",
-                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "settings": "Settings"}
+                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "activity": "Activity log", "settings": "Settings"}
 BACKUP_LIMIT = 400_000_000  # bytes after unpacking
 
 
@@ -7206,7 +7512,7 @@ def restore_backup(backup, admin_id):
     try:
         with tx() as run:
             keep = dicts(run("SELECT * FROM users WHERE id=? OR email=?", admin_id, str(secret("ADMIN_EMAIL")).strip().lower()))
-            for table in ("attempts", "tokens", "live", "live_players", "live_answers"):
+            for table in ("attempts", "tokens", "quits", "live", "live_players", "live_answers"):
                 run(f"DELETE FROM {table}")
             for table in BACKUP_TABLES:
                 run(f"DELETE FROM {table}" + (" WHERE k<>'admin_secret'" if table == "settings" else ""))
@@ -7220,7 +7526,7 @@ def restore_backup(backup, admin_id):
             for u in keep:
                 same = run("SELECT id FROM users WHERE id=? OR email=?", u["id"], u["email"]).fetchone()
                 if same:
-                    run("UPDATE users SET role='admin', pw=?, verified=?, banned=0, fails=0, locked_until=0 WHERE id=?", u["pw"], u["verified"], same[0])
+                    run("UPDATE users SET role='admin', pw=?, verified=?, banned=0, fails=0, locked_until=0, known_fails=0, known_until=0 WHERE id=?", u["pw"], u["verified"], same[0])
                 else:
                     if run("SELECT id FROM users WHERE roll_no<>'' AND LOWER(roll_no)=?", u["roll_no"].lower()).fetchone():
                         u["roll_no"] = ""
@@ -7228,9 +7534,12 @@ def restore_backup(backup, admin_id):
                 if u["id"] == admin_id:
                     admin_id = same[0] if same else u["id"]
             fill_roll_numbers(run)
+            seal_links(run)
     except Exception as error:
         print("Qwizly could not restore a backup:", type(error).__name__, error)
         return None, (str(error) if type(error) is RuntimeError else "The backup could not be restored.") + " Nothing was changed."
+    st.session_state.uid = admin_id
+    log("Restored a full backup", f"made on {when(backup['made'])}")
     school_info.clear()
     notes_exist.clear()
     daily_make.clear()
@@ -7249,12 +7558,13 @@ def backup_box(user):
         with st.spinner("Preparing the backup..."):
             ss.full_backup = full_backup()
         execute("INSERT INTO settings(k, v) VALUES('last_backup', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", str(now()))
+        log("Made a full backup")
     if ss.get("full_backup"):
         st.download_button(":material/download: Download full backup", ss.full_backup,
                            f"Qwizly_backup_{datetime.now(TZ):%Y-%m-%d_%H-%M}.zip", "application/zip", key="get_full", type="primary")
     with st.expander(":material/settings_backup_restore: Restore from a backup"):
         ver = ss.get("restore_no", 0)
-        upload = st.file_uploader("Backup file (.zip)", type=["zip"], key=f"restore_{ver}")
+        upload = file_box("Backup file (.zip)", 200, type=["zip"], key=f"restore_{ver}")
         if not upload:
             return
         mark = hashlib.sha256(upload.getvalue()).hexdigest()
@@ -7303,7 +7613,7 @@ def notice_form(user, notice=None):
         body = st.text_area("Message (optional)", n["body"], max_chars=1000, key=f"nb_{key}")
         if n["image"]:
             st.html(picture_html(n["image"], n["title"]))
-        upload = st.file_uploader("Change the photo" if n["image"] else "Photo (optional)", type=["png", "jpg", "jpeg", "webp"], key=f"ni_{key}")
+        upload = file_box("Change the photo" if n["image"] else "Photo (optional)", 10, type=["png", "jpg", "jpeg", "webp"], key=f"ni_{key}")
         drop = st.checkbox("Remove the photo", key=f"nx_{key}") if n["image"] else False
         a, b = st.columns(2)
         options = ["All classes"] + class_names([n["class_name"]] if n["class_name"] else [])
@@ -7338,7 +7648,7 @@ def notice_form(user, notice=None):
 
 
 def admin_notices(user):
-    page_head("Notices", "Write a message for students. The newest 3 show on their home screen.", "طلباء کے لیے اعلانات")
+    page_head("Notices", "Write a message for students. The newest 3 show on their home screen.")
     notice_form(user)
     found = rows("SELECT n.*, u.name AS writer FROM notices n LEFT JOIN users u ON u.id=n.created_by ORDER BY n.created_at DESC LIMIT 500")
     found = [n for n in found if not teacher_classes(user) or not n["class_name"] or n["created_by"] == user["id"] or is_own_class(user, n["class_name"])][:50]
@@ -7589,7 +7899,7 @@ def note_form(user, names, note=None):
         body = st.text_area("Text (optional)", n["body"], max_chars=20_000, height=200, key=f"sb_{key}")
         link = st.text_input("YouTube or Google Drive link (optional)", n["link"], max_chars=500, placeholder="https://...", key=f"sl_{key}",
                              help="In Google Drive choose Share, Anyone with the link. If not, students cannot open the file.")
-        upload = st.file_uploader("Change the PDF" if n["file"] else "PDF (optional, up to 5 MB)", type=["pdf"], key=f"sf_{key}")
+        upload = file_box("Change the PDF" if n["file"] else "PDF (optional, up to 5 MB)", 5, type=["pdf"], key=f"sf_{key}")
         drop = st.checkbox("Remove the PDF", key=f"sx_{key}") if n["file"] else False
         sent = st.form_submit_button("Save changes" if note else ":material/add: Add note", type="primary", width="stretch")
     if not sent:
@@ -7663,7 +7973,7 @@ def admin_school(user):
         line = st.text_input("Address or motto (optional)", school.get("school_line", ""), max_chars=120)
         if school.get("school_logo"):
             st.html(f'<img src="{esc(school["school_logo"])}" alt="Current logo" style="height:64px">')
-        upload = st.file_uploader("School logo (PNG, JPG or WebP, under 200 KB)", type=["png", "jpg", "jpeg", "webp"])
+        upload = file_box("School logo", 10, type=["png", "jpg", "jpeg", "webp"])
         drop = st.checkbox("Remove the logo") if school.get("school_logo") else False
         signup = st.checkbox("Let new students sign up by themselves", switch("allow_signup"),
                              help="When this is off, only staff can add students.")
@@ -7689,13 +7999,15 @@ def admin_school(user):
         has_photos = (school.get("photos") or "[]") != "[]"
         if has_photos:
             st.html(people_html("q-people q-small"))
-        uploads = st.file_uploader("Photos (these replace the ones shown now)", type=["png", "jpg", "jpeg", "webp"],
+        uploads = file_box("Photos (these replace the ones shown now)", 10, type=["png", "jpg", "jpeg", "webp"],
                                    accept_multiple_files=True)
         clear = st.checkbox("Remove the photos and show the drawings") if has_photos else False
         sent = st.form_submit_button("Save", type="primary", width="stretch")
     ai_report()
     with st.container(border=True, key="card_restore"):
         backup_box(user)
+    with st.container(border=True, key="card_activity"):
+        activity_box()
     with st.container(border=True, key="card_backup"):
         st.subheader("Copy of your data in Excel")
         st.caption("All users, papers, questions and results, for your own records. It has no passwords and cannot be restored.")
@@ -8098,17 +8410,8 @@ def game_enter(uid, game_id):
     go("live", live_game=game_id)
 
 
-def game_logout_later():
-    """The short login was only for this game."""
-    ss = st.session_state
-    if ss.pop("quiz_token", False) and ss.get("token"):
-        execute("DELETE FROM tokens WHERE hash=?", sha(ss.pop("token")))
-        ss.pop("token_until", None)
-        cookie_js("", 0)
-
-
 def game_leave():
-    game_logout_later()
+    quiz_login_over()
     go("home", live_game=None)
 
 
@@ -8136,7 +8439,7 @@ def game_code_page(user):
         st.form_submit_button(t("Join"), key="cta_join", type="primary", width="stretch", on_click=game_code_sent, args=(user["id"],))
     if st.session_state.get("live_error"):
         st.error(st.session_state.pop("live_error"))
-    st.html('<div></div><script>document.querySelector(".st-key-live_code input")?.setAttribute("inputmode", "numeric");</script>',
+    st.html(script_html('document.querySelector(".st-key-live_code input")?.setAttribute("inputmode", "numeric");'),
             unsafe_allow_javascript=True)
     st.button(t("Go to Home"), width="stretch", on_click=go, args=("home",))
 
@@ -8155,7 +8458,7 @@ def live_page(user):
     phase, stage = game_phase(g), game_stage(g, True)
     st.html(f'<div class="q-name">{iso(esc(g["title"])) if g else t("Live quiz")}</div>')
     if phase == "ended":
-        game_logout_later()
+        quiz_login_over()
         me = next((x for x in game_board(url, game_id, 10 ** 6) if x["id"] == user["id"]), None)
         st.html(f'<div class="q-mid">{TROPHY}<div class="q-big">{t("The live quiz is over")}</div></div>')
         if me:
@@ -8238,11 +8541,14 @@ def game_setup(user):
         quiz = pick_quiz(user, "live_paper")
         if not quiz:
             return
-        if not quiz["bank"]:
-            st.info("This paper has no questions yet.")
+        playable = len(game_questions(quiz["id"]))
+        if not playable:
+            st.info("This paper has no questions with options yet. A live quiz needs multiple choice or True/False questions.")
             return
+        if playable < quiz["bank"]:
+            st.caption(f"{count(playable, 'question')} of {quiz['bank']} can be played live. Fill in the blank and short answers are left out.")
         a, b = st.columns(2)
-        amount = a.number_input("Number of questions", 1, quiz["bank"], min(10, quiz["question_count"] or quiz["bank"], quiz["bank"]),
+        amount = a.number_input("Number of questions", 1, playable, min(10, quiz["question_count"] or playable, playable),
                                 key=f"live_amount_{quiz['id']}")
         seconds = b.slider("Seconds for each question", 10, 60, 20, 5, key="live_seconds")
         sure = True
@@ -8350,9 +8656,9 @@ def main():
         st.html(f'<div class="q-splash">{logo(120)}<b>Qwizly</b><span>{t("Learn. Play. Win.")}</span>'
                 f'<div class="q-load"><i></i></div>{people_html("q-parade")}</div>')
     if ss.get("cookie"):
-        st.html(ss.pop("cookie"), unsafe_allow_javascript=True)
+        st.html(script_html(ss.pop("cookie")), unsafe_allow_javascript=True)
     if ss.get("lang_cookie"):
-        st.html(ss.pop("lang_cookie"), unsafe_allow_javascript=True)
+        st.html(script_html(ss.pop("lang_cookie")), unsafe_allow_javascript=True)
     if ss.get("flash"):
         st.toast(ss.pop("flash"))
 
