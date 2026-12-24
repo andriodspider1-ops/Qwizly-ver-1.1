@@ -69,6 +69,9 @@ RETAKE_EARNS_XP = False   # True lets students earn quiz XP again on every retak
 MIN_PASSWORD = 6
 LETTERS = "ABCDE"         # up to 5 options for each question
 TEST_TYPES = ["Daily", "Weekly", "Monthly"]
+PRACTICE = "Practice"     # taken as often as the student likes. These results never count with the regular tests
+REGULAR = f" AND r.test_type<>'{PRACTICE}'"  # SQL for a table `results r`: only the regular tests
+KEEP_SHEETS = 10          # answer sheets kept for each student and practice paper; older attempts keep only their marks
 GRADES = [(90, "A+"), (80, "A"), (70, "B"), (60, "C"), (50, "D"), (0, "F")]
 REMEMBER_DAYS = 30
 LEVELS = ["Easy", "Medium", "Hard"]
@@ -146,6 +149,14 @@ UR = {
     "Medium": "درمیانہ",
     "Hard": "مشکل",
     "Daily": "روزانہ",
+    "Practice": "مشق",
+    "Practice papers": "مشقی پیپر",
+    ":material/edit_note: Practice papers": ":material/edit_note: مشقی پیپر",
+    "This is a practice paper. Take it as often as you like. The result does not count with your regular tests.":
+        "یہ مشقی پیپر ہے۔ آپ اسے جتنی بار چاہیں حل کریں۔ اس کا رزلٹ آپ کے باقاعدہ ٹیسٹوں میں شامل نہیں ہوگا۔",
+    "Practice paper: no quiz XP": "مشقی پیپر: کوئز کے XP نہیں ملتے",
+    "The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed.":
+        "اس پرانی کوشش کے جوابات محفوظ نہیں ہیں۔ صرف آخری 10 کوششوں کے جوابات دیکھے جا سکتے ہیں۔",
     "Weekly": "ہفتہ وار",
     "Monthly": "ماہانہ",
     "All Time": "شروع سے اب تک",
@@ -1374,7 +1385,7 @@ def save_sheet(run, x, sheet, cut):
     each = plain_marks(old, x["total_marks"])
     before, after = count_sheet(old, each, cut), count_sheet(sheet, each, cut)
     xp, note = x["xp"], x["xp_note"]
-    if not note.startswith("Retake"):
+    if not note.startswith(("Retake", "Practice")):
         xp += (after["correct"] - before["correct"]) * XP_CORRECT + (after["full"] - before["full"]) * XP_PERFECT
         note = ", ".join([f"{after['correct']} correct +{after['correct'] * XP_CORRECT} XP"] +
                          ([f"perfect score +{XP_PERFECT} XP"] if after["full"] else []) +
@@ -1487,8 +1498,11 @@ def start_attempt(uid, quiz_id):
     who = one("SELECT id, class_name, role FROM users WHERE id=?", uid)
     if quiz and quiz_state(quiz) == "open" and (sees_paper(who, quiz) or paper_is_for(quiz, who)):
         used = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=?", uid, quiz_id)["n"]
-        chosen = make_questions(quiz, rows("SELECT id, question, options, correct, explanation, image, kind, points, chapter FROM questions "
-                                           "WHERE quiz_id=? ORDER BY pos, id", quiz_id))
+        bank = rows("SELECT id, question, options, correct, explanation, image, kind, points, chapter FROM questions WHERE quiz_id=? ORDER BY pos, id",
+                    quiz_id)
+        if quiz["test_type"] == PRACTICE:  # nobody has to mark practice, so short answers are left out
+            bank = [b for b in bank if b["kind"] != "short"]
+        chosen = make_questions(quiz, bank)
         if chosen and (not quiz["max_attempts"] or used < quiz["max_attempts"]):
             t = now()
             execute("""INSERT INTO attempts(id, user_id, quiz_id, quiz_title, category_id, questions, answers, negative,
@@ -1542,7 +1556,9 @@ def finish_attempt(uid):
         user = dicts(run("SELECT streak, last_day FROM users WHERE id=?", uid))[0]
         first = not run("SELECT id FROM results WHERE user_id=? AND quiz_id=? LIMIT 1", uid, a["quiz_id"]).fetchone()
         xp, notes = 0, []
-        if first or RETAKE_EARNS_XP:
+        if a["test_type"] == PRACTICE:  # taken again and again, so it must not change the leaderboard
+            notes.append("Practice paper: no quiz XP")
+        elif first or RETAKE_EARNS_XP:
             xp = correct * XP_CORRECT
             notes.append(f"{correct} correct +{xp} XP")
             if done["full"]:
@@ -1564,6 +1580,9 @@ def finish_attempt(uid):
             a["quiz_title"], a["category_id"], score, correct, wrong, skipped, seconds, xp, ", ".join(notes),
             json.dumps(detail), ended, round(marks, 2), total_marks, a["test_type"],
             a["away"] if a["watch"] else -1, a["pass_mark"], a["minus"], done["waiting"])
+        if a["test_type"] == PRACTICE:  # answer sheets are big, and there is no limit of attempts
+            run("UPDATE results SET detail='[]' WHERE user_id=? AND quiz_id=? AND detail<>'[]' AND id NOT IN (SELECT id FROM results "
+                "WHERE user_id=? AND quiz_id=? ORDER BY submitted_at DESC, id DESC LIMIT ?)", uid, a["quiz_id"], uid, a["quiz_id"], KEEP_SHEETS)
     return a["id"]
 
 
@@ -1640,9 +1659,12 @@ def finish_expired():
 
 
 def user_stats(uid):
-    r = one("SELECT COUNT(*) AS taken, COALESCE(SUM(xp),0) + (SELECT COALESCE(SUM(xp),0) FROM daily_answers WHERE user_id=?) AS xp, "
-            "COALESCE(SUM(correct),0) AS good, COALESCE(SUM(correct+wrong+skipped),0) AS total FROM results WHERE user_id=?", uid, uid)
-    return {"xp": int(r["xp"]), "taken": r["taken"],
+    """XP of everything; the number of quizzes and the accuracy only of regular tests."""
+    r = one("SELECT COUNT(*) AS everything, COALESCE(SUM(xp),0) + (SELECT COALESCE(SUM(xp),0) FROM daily_answers WHERE user_id=?) AS xp, "
+            "COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE 1 END),0) AS taken, COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE correct END),0) AS good, "
+            "COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE correct+wrong+skipped END),0) AS total FROM results WHERE user_id=?",
+            uid, PRACTICE, PRACTICE, PRACTICE, uid)
+    return {"xp": int(r["xp"]), "taken": int(r["taken"]), "everything": r["everything"],
             "accuracy": round(100 * int(r["good"]) / int(r["total"])) if r["total"] else 0}
 
 
@@ -1674,7 +1696,8 @@ def mistakes(user, quiz_id=None):
     """Questions the student got wrong or skipped in the latest attempt of each paper whose answers may be seen."""
     quizzes, paused = {q["id"]: q for q in live_quizzes(user)}, paused_papers(user)
     seen, out = set(), {}
-    for r in rows("SELECT quiz_id, detail FROM results WHERE user_id=? AND (?='' OR quiz_id=?) ORDER BY submitted_at DESC LIMIT 60",
+    for r in rows("SELECT r.quiz_id, r.detail FROM results r WHERE r.user_id=? AND (?='' OR r.quiz_id=?) AND r.submitted_at="
+                  "(SELECT MAX(x.submitted_at) FROM results x WHERE x.quiz_id=r.quiz_id AND x.user_id=r.user_id) ORDER BY r.submitted_at DESC LIMIT 60",
                   user["id"], quiz_id or "", quiz_id or ""):
         if r["quiz_id"] in seen or r["quiz_id"] in paused or not review_open(quizzes.get(r["quiz_id"])):
             continue
@@ -1696,7 +1719,7 @@ def period_start(period):
 
 def leaderboard(period, class_name=""):
     board = rows("""SELECT u.id, u.name, u.class_name, SUM(r.xp) AS xp, AVG(r.score) AS score
-                    FROM (SELECT user_id, xp, score, submitted_at FROM results WHERE waiting=0
+                    FROM (SELECT r.user_id, r.xp, CASE WHEN r.test_type='Practice' THEN NULL ELSE r.score END AS score, r.submitted_at FROM results r WHERE r.waiting=0
                           UNION ALL SELECT user_id, xp, NULL, done_at FROM daily_answers WHERE done_at>0) r JOIN users u ON u.id=r.user_id
                     WHERE r.submitted_at>=? AND u.role='student' AND u.banned=0
                     GROUP BY u.id, u.name, u.class_name HAVING SUM(r.xp)>0
@@ -1729,7 +1752,9 @@ def staff_quizzes(user):
 
 
 def bank_size(quiz_id):
-    return one("SELECT COUNT(*) AS n FROM questions WHERE quiz_id=?", quiz_id)["n"]
+    """Questions students can get. Short answers are left out of practice papers."""
+    return one("SELECT COUNT(*) AS n FROM questions x JOIN quizzes q ON q.id=x.quiz_id WHERE x.quiz_id=? AND NOT (q.test_type=? AND x.kind='short')",
+               quiz_id, PRACTICE)["n"]
 
 
 def unpublish_if_short(quiz_id):
@@ -2564,6 +2589,7 @@ header[data-testid="stHeader"]{background:transparent}
  [class*="st-key-row_task"] [data-testid="stColumn"]:last-child,[class*="st-key-row_open"] [data-testid="stColumn"]:last-child{flex:0 0 96px!important}
  .stApp :is([class*="st-key-row_task"],[class*="st-key-row_open"]) button{padding:4px 6px}.stApp :is([class*="st-key-row_task"],[class*="st-key-row_open"]) button p{white-space:normal;line-height:1.2;font-size:.88rem;text-align:center}
  .q-kpis{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))!important}.q-kpis>div{padding:10px 12px}.q-kpis b{font-size:1.35rem}.q-kpis span{font-size:.8rem;line-height:1.25;display:block}
+ .stApp .st-key-tabs_short [data-testid="stHorizontalBlock"]:has(>:nth-child(4)){grid-template-columns:repeat(2,1fr)}
  .q-hero>div:first-child{padding:16px 0 16px 16px}.q-hero .q-crew figure{width:78px}.q-hero .q-crew figure:nth-child(2){display:none}.q-week{gap:4px}.q-week span{width:27px;height:27px;font-size:.78rem}
  .q-hero .q-crew.q-one figure{width:110px}}
 [class*="st-key-tabs_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.6rem;
@@ -3158,6 +3184,8 @@ def live_quizzes(user):
         tries = mine.get(q["id"], [])
         q["used"], q["best"] = len(tries), max((r["score"] for r in tries if not r["waiting"]), default=None)
         q["last_result"] = tries[-1]["id"] if tries else None
+        if q["test_type"] == PRACTICE and q["short"]:
+            q.update(bank=q["bank"] - q["short"], typed=q["typed"] - q["short"], short=0)
         state = quiz_state(q)
         full = q["max_attempts"] and q["used"] >= q["max_attempts"]
         if not sees_paper(user, q) and not paper_is_for(q, user):
@@ -3198,6 +3226,7 @@ def start_box(user, q):
              (" " + t("A typed answer never cuts marks.") if q["typed"] else "") if q["minus"] else
              t("There is no cut for a wrong answer, so try every question."),
              (t("This is your last attempt.") if left == 1 else t("You have {n} attempts left.", n=left)) if q["max_attempts"] else
+             t("This is a practice paper. Take it as often as you like. The result does not count with your regular tests.") if q["test_type"] == PRACTICE else
              t("You can take this quiz again."),
              t("Your answers are saved after every tap.")]
     if q["typed"]:
@@ -3312,13 +3341,13 @@ def home_page(user):
                   args=(user["id"], a["quiz_id"]))
     quizzes = live_quizzes(user)
     # papers not tried yet come first, and of these the one that closes first
-    ready = sorted((q for q in quizzes if q["group"] == "open"), key=lambda q: (q["used"] > 0, q["closes"] or 1 << 60))
+    ready = sorted((q for q in quizzes if q["group"] == "open" and q["test_type"] != PRACTICE), key=lambda q: (q["used"] > 0, q["closes"] or 1 << 60))
     fresh = [q for q in ready if not q["used"]]
     if fresh and not a:
         st.subheader(t("Your next test"))
         quiz_cards(user, fresh[:1], "next")
     daily_card(user)
-    shortcuts(user, s)
+    shortcuts(user, s, any(shelf(q) == "practice" for q in quizzes))
     st.subheader(t("Categories"))
     cats = [c for c in rows("SELECT * FROM categories WHERE active=1 ORDER BY sort_order, title")
             if user["role"] != "student" or in_audience(c["classes"], c["students"], user)]
@@ -3330,7 +3359,7 @@ def home_page(user):
                     st.html(f'<div class="q-tile">{icon}</div>')
                     st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
                               kwargs={"cat_filter": c["title"]})
-                    papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming"]
+                    papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming" and q["test_type"] != PRACTICE]
                     done = sum(q["used"] > 0 for q in papers)
                     st.html(f'<div class="q-part"><div class="q-bar"><i style="width:{100 * done / max(1, len(papers)):.0f}%"></i></div>'
                             f'<div class="q-meta">{t("{n} of {total} done", n=done, total=len(papers)) if papers else t("No papers yet")}</div></div>')
@@ -3343,15 +3372,25 @@ def home_page(user):
         quiz_cards(user, soon[:3], "soon")
 
 
-def shortcuts(user, stats):
+def shelf(q):
+    """Where a paper of live_quizzes stands on the Quiz page. Practice papers have an own place; nobody can miss one."""
+    if q["test_type"] != PRACTICE:
+        return q["group"]
+    return {"open": "practice", "missed": ""}.get(q["group"], q["group"])
+
+
+def shortcuts(user, stats, practice):
     """Big buttons for the things a student does often."""
     notes, live = switch("study_notes") and notes_exist(secret("DATABASE_URL")), switch("live_quiz")
-    total = bool(stats["taken"]) + bool(notes) + live
+    total = practice + bool(stats["everything"]) + bool(notes) + live
     if not total:
         return
     with st.container(key="tabs_short"):
         cols = iter(st.columns(total))
-        if stats["taken"]:
+        if practice:
+            next(cols).button(t(":material/edit_note: Practice papers"), key="papers_home", width="stretch", on_click=go, args=("quizzes",),
+                              kwargs={"quiz_group": "practice", "cat_filter": "All"})
+        if stats["everything"]:
             next(cols).button(t(":material/fitness_center: Practise my mistakes"), key="practise_home", width="stretch", on_click=start_practice,
                               args=(user,))
         if notes:
@@ -3368,10 +3407,10 @@ def quizzes_page(user):
     if find:  # in all groups, so the student does not have to know where a paper is
         quiz_cards(user, [q for q in quizzes if find in (q["title"] + " " + q["category"]).lower()], "find")
         return
-    groups = {"open": t("Open"), "done": t("Completed"), "upcoming": t("Upcoming"), "missed": t("Missed")}
-    groups = {g: f"{name} ({iso(sum(q['group'] == g for q in quizzes))})" for g, name in groups.items()}
+    groups = {"open": t("Open"), "practice": t("Practice papers"), "done": t("Completed"), "upcoming": t("Upcoming"), "missed": t("Missed")}
+    groups = {g: f"{name} ({iso(sum(shelf(q) == g for q in quizzes))})" for g, name in groups.items()}
     group = st.radio(t("Show"), list(groups), horizontal=True, key="quiz_group", format_func=groups.get)
-    quizzes = [q for q in quizzes if q["group"] == group]
+    quizzes = [q for q in quizzes if shelf(q) == group]
     names = ["All"] + sorted({q["category"] for q in quizzes})
     wanted = st.session_state.get("cat_filter", "All")
     if wanted not in names:
@@ -3614,7 +3653,7 @@ def result_page(user):
         items.insert(2, (t("To be marked"), r["waiting"]))
     stats_row(items)
     st.caption(md(xp_note_text(r["xp_note"])))
-    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
+    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
     if not wait:
         st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
     st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
@@ -3622,12 +3661,14 @@ def result_page(user):
     if earns_certificate(r):
         st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
                            file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
-    answers_open = review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
+    answers_open = r["detail"] != "[]" and review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
     if answers_open:
         st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
         if r["wrong"] or r["skipped"]:
             st.button(t(":material/fitness_center: Practise the questions I missed"), width="stretch", on_click=start_practice,
                       args=(user, r["quiz_id"]))
+    elif r["detail"] == "[]":
+        st.info(t("The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed."))
     else:
         st.info(t("You can review the answers after your last attempt, or when the paper closes."))
     notes_after_quiz(user, r, answers_open)
@@ -3718,7 +3759,7 @@ def certificate_limit():
 
 
 def earns_certificate(r):
-    return switch("certificates") and not r["waiting"] and r["score"] >= certificate_limit() and pass_text(r) != "Fail"
+    return switch("certificates") and r.get("test_type") != PRACTICE and not r["waiting"] and r["score"] >= certificate_limit() and pass_text(r) != "Fail"
 
 
 def certificate(r, person):
@@ -3959,7 +4000,7 @@ def profile_progress(user):
     st.html(f'<div class="q-line"><span>{t("Level {n}", n=level)}</span><span class="q-meta">{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
             f'<div class="q-bar"><i style="width:{percent}%"></i></div>')
     marks = rows("SELECT r.score, r.submitted_at, r.quiz_title, r.category_id, c.title AS category FROM results r "
-                 "LEFT JOIN categories c ON c.id=r.category_id WHERE r.user_id=? AND r.waiting=0 ORDER BY r.submitted_at", user["id"])
+                 "LEFT JOIN categories c ON c.id=r.category_id WHERE r.user_id=? AND r.waiting=0" + REGULAR + " ORDER BY r.submitted_at", user["id"])
     scores = [m["score"] for m in marks]
     if scores:
         stats_row([(t("Average score"), f"{sum(scores) / len(scores):.0f}%"), (t("Best score"), f"{max(scores):g}%")])
@@ -3981,13 +4022,14 @@ def profile_progress(user):
 
 
 def profile_results(user):
-    history = rows("SELECT id, quiz_title, score, waiting, xp, submitted_at FROM results WHERE user_id=? "
+    history = rows("SELECT id, quiz_title, test_type, score, waiting, xp, submitted_at FROM results WHERE user_id=? "
                    "ORDER BY submitted_at DESC LIMIT 50", user["id"])
     if not history:
         st.info(t("You have not taken a quiz yet."))
     for r in history:
         got = t(WAITING) if r["waiting"] else f"{md(format(r['score'], 'g'))}% ({md(grade(r['score']))})"
-        st.button(t("{paper},  {result},  {xp} XP,  {date}", paper=md(r["quiz_title"]), result=got, xp=r["xp"], date=md(date_text(r["submitted_at"]))), key=f"res_{r['id']}", width="stretch",
+        name = md(r["quiz_title"]) + (f" ({t('Practice')})" if r["test_type"] == PRACTICE else "")
+        st.button(t("{paper},  {result},  {xp} XP,  {date}", paper=name, result=got, xp=r["xp"], date=md(date_text(r["submitted_at"]))), key=f"res_{r['id']}", width="stretch",
                   on_click=go, args=("result",), kwargs={"result_id": r["id"]})
 
 
@@ -4311,9 +4353,9 @@ def dashboard_tasks(user, papers, own, args):
 
 def open_papers(user, papers):
     """How many students have taken each open paper, the paper that closes first on top."""
-    live = sorted((q for q in papers if quiz_state(q) == "open"), key=lambda q: (q["closes"] or 1 << 60, -q["created_at"]))
+    live = sorted((q for q in papers if quiz_state(q) == "open" and q["test_type"] != PRACTICE), key=lambda q: (q["closes"] or 1 << 60, -q["created_at"]))
     if not live:
-        st.html('<div class="q-empty">No paper is open for students now.</div>')
+        st.html('<div class="q-empty">No regular test is open for students now.</div>')
         return
     mine, args = only_mine(user)
     students = rows("SELECT u.id, u.class_name FROM users u WHERE u.role='student' AND u.banned=0" + mine, *args)
@@ -4341,13 +4383,13 @@ def admin_dashboard(user):
     page_head(f"Hello, {user['name'].split()[0]}!", day_text(today()) + ". Here is what needs you today.", "کنٹرول پینل — تمام کام ایک جگہ")
     papers = staff_quizzes(user)
     days = [today() - timedelta(days=n) for n in range(13, -1, -1)]
-    recent = rows("SELECT r.submitted_at, r.score, r.waiting FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
+    recent = rows("SELECT r.submitted_at, r.score, r.waiting, r.test_type FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
     counts, week = {d: 0 for d in days}, []
     for x in recent:
         d = datetime.fromtimestamp(x["submitted_at"], TZ).date()
         if d in counts:
             counts[d] += 1
-        if d > today() - timedelta(days=7) and not x["waiting"]:
+        if d > today() - timedelta(days=7) and not x["waiting"] and x["test_type"] != PRACTICE:
             week.append(x["score"])
     items = [("Open papers", sum(quiz_state(q) == "open" for q in papers)), ("Attempts today", counts[today()]),
              ("Average score, 7 days", f"{sum(week) / len(week):.0f}%" if week else "-")]
@@ -4391,7 +4433,7 @@ def admin_dashboard(user):
     with right, st.container(border=True, key="card_help"):
         st.subheader("Students who need help")
         weak = rows("SELECT u.name, u.class_name, COUNT(*) AS n, AVG(r.score) AS score FROM results r JOIN users u ON u.id=r.user_id "
-                    "WHERE r.waiting=0 AND u.role='student' AND u.banned=0 AND r.submitted_at>=?" + own +
+                    "WHERE r.waiting=0 AND u.role='student' AND u.banned=0 AND r.submitted_at>=?" + REGULAR + own +
                     " GROUP BY u.id, u.name, u.class_name HAVING COUNT(*)>=2 AND AVG(r.score)<50 ORDER BY AVG(r.score) LIMIT 5",
                     now() - 30 * 86400, *args)
         st.html(bars([(x["name"], float(x["score"]), ", ".join(filter(None, [x["class_name"], count(x["n"], "attempt")]))) for x in weak]) if weak else
@@ -4527,7 +4569,12 @@ def paper_settings(q, key, names, user=None):
                            format_func=lambda i: names.get(i, "?"), key=f"pc_{key}")
     new_category = a.text_input("New category name", max_chars=60, key=f"pn_{key}") if category == "new" else ""
     level = b.selectbox("Difficulty", LEVELS, index=LEVELS.index(q["difficulty"]), key=f"pl_{key}")
-    kind = a.selectbox("Test type", TEST_TYPES, index=TEST_TYPES.index(q["test_type"]), key=f"py_{key}")
+    kinds = TEST_TYPES + [PRACTICE]
+    kind = a.selectbox("Test type", kinds, index=kinds.index(q["test_type"]), key=f"py_{key}",
+                       help="Practice: students take it as often as they like. It gives no quiz XP and does not count in averages, term report cards, the "
+                            "yearly record or the parent page. Short answers are left out, because nobody has to mark them.")
+    if kind == PRACTICE:
+        st.info("Practice paper: no limit of attempts, and the results stay apart from the regular tests.")
     minutes = b.number_input("Time limit (minutes)", 1, 300, int(q["minutes"]), key=f"pm_{key}")
     chosen = json.loads(q["classes"] or "[]")
     mine = teacher_classes(user) if user else []
@@ -4569,7 +4616,7 @@ def paper_settings(q, key, names, user=None):
              "The marks cut cannot be more than the marks for a correct answer." if minus > marks else
              "The closing time must be after the opening time." if opens and closes and closes <= opens else None)
     values = dict(zip(PAPER_COLUMNS, (title.strip(), category, level, kind, int(minutes), int(show), float(marks),
-                                      float(minus), int(tries), opens, closes, int(mix), int(mix_options),
+                                      float(minus), 0 if kind == PRACTICE else int(tries), opens, closes, int(mix), int(mix_options),
                                       json.dumps(classes) if classes else "", int(watch), float(pass_mark))))
     error = error or (paper_error(user, values, q if "id" in q else None) if user else None)
     return values, new_category, error
@@ -5180,6 +5227,10 @@ def quiz_form(quiz, user=None):
         sent = st.form_submit_button("Save changes", type="primary", width="stretch")
     if not sent:
         return
+    if not error and (values["test_type"] == PRACTICE) != (quiz["test_type"] == PRACTICE) and one(
+            "SELECT id FROM results WHERE quiz_id=? UNION ALL SELECT id FROM attempts WHERE quiz_id=? LIMIT 1", quiz["id"], quiz["id"]):
+        error = ("Students have taken this paper already, so it cannot change between practice and a regular test. "
+                 "Press Copy and change the copy: it has no results yet.")
     if error:
         st.error(error)
         return
@@ -5223,9 +5274,9 @@ def admin_papers(user):
     quizzes = staff_quizzes(user)
     a, b = st.columns(2)
     word = a.text_input("Search papers", placeholder="Search by paper or category").strip().lower()
-    show = b.radio("Show", ["All", "Published", "Draft", "Closed"], horizontal=True, key="papers_show")
+    show = b.radio("Show", ["All", "Published", "Draft", "Closed", PRACTICE], horizontal=True, key="papers_show")
     quizzes = [q for q in quizzes if word in f"{q['title']} {q['category']}".lower() and
-               show in ("All", q["status"].capitalize())]
+               show in ("All", q["status"].capitalize(), q["test_type"])]
     if not quizzes:
         st.info("No papers here yet.")
     for q in quizzes:
@@ -5695,9 +5746,12 @@ def admin_results(user):
          ([("Average of best scores", f"{sum(b['score'] for b in best) / len(best):.0f}%"), ("Best score", f"{best[0]['score']:g}%")] if best else []) +
          ([("Passed", f"{sum(pass_text(b) == 'Pass' for b in best)} of {sum(b['pass_mark'] > 0 for b in best)}")]
           if any(b["pass_mark"] for b in best) else []))
+    if quiz["test_type"] == PRACTICE:
+        st.caption("Practice paper: these results do not count with the regular tests.")
+        if st.session_state.get("result_view") == PARENTS:  # chosen for another paper
+            del st.session_state["result_view"]
     view = st.radio("View", [":material/leaderboard: Ranking", ":material/article: Answer sheets", ":material/query_stats: Question analysis",
-                             NOT_TAKEN,
-                             PARENTS] +
+                             NOT_TAKEN] + ([PARENTS] if quiz["test_type"] != PRACTICE else []) +
                     ([TO_MARK] if waiting or st.session_state.get("result_view") == TO_MARK else []), horizontal=True,
                     label_visibility="collapsed", key="result_view", format_func=lambda v: f"{v} ({sum(f['waiting'] for f in waiting)})" if v == TO_MARK else v)
     if view == TO_MARK:
@@ -5748,7 +5802,7 @@ def admin_results(user):
         if any(d.get("k") == "short" and d["a"] is not None for d in sheet):
             with st.expander(":material/rate_review: Give or change marks of short answers"):
                 marks_form(user, f["id"], sheet, "old")
-        st.html(review_html(sheet))
+        st.html(review_html(sheet) or f'<div class="q-empty">Only the newest {KEEP_SHEETS} answer sheets of a practice paper are kept.</div>')
 
 
 # ---- term report cards
@@ -5762,14 +5816,14 @@ def term_cards(term, class_name):
                                 "ORDER BY roll_no, name") if class_name in split_classes(u["class_name"])]
     done = {}
     for x in rows("SELECT r.user_id, r.quiz_id, r.test_type, r.marks, r.total_marks, r.score, r.waiting, r.submitted_at, c.title AS category "
-                  "FROM results r LEFT JOIN categories c ON c.id=r.category_id WHERE r.submitted_at<?", term["ends"]):
+                  "FROM results r LEFT JOIN categories c ON c.id=r.category_id WHERE r.submitted_at<?" + REGULAR, term["ends"]):
         if x["quiz_id"] not in skip:
             done.setdefault(x["user_id"], {}).setdefault(x["quiz_id"], []).append(x)
     over = []
     for q in rows("SELECT q.*, c.title AS category, c.classes AS cat_classes, c.students AS cat_students, "
                   "(SELECT COUNT(*) FROM questions x WHERE x.quiz_id=q.id) AS bank, "
                   "(SELECT SUM(CASE WHEN x.points>0 THEN x.points ELSE q.marks END) FROM questions x WHERE x.quiz_id=q.id) AS full_marks FROM quizzes q "
-                  "JOIN categories c ON c.id=q.category_id WHERE q.status IN ('published','closed') AND c.active=1"):
+                  "JOIN categories c ON c.id=q.category_id WHERE q.status IN ('published','closed') AND c.active=1 AND q.test_type<>?", PRACTICE):
         q["day"] = q["closes"] or q["opens"] or q["created_at"]
         ended = q["status"] == "closed" or (q["closes"] and q["closes"] <= t) or term["ends"] <= t
         if q["id"] not in skip and ended and term["starts"] <= q["day"] < term["ends"] and q["bank"]:
@@ -6195,7 +6249,7 @@ def parent_page(token):
         return
     best = {}
     for r in rows("SELECT r.quiz_id, r.quiz_title, r.test_type, r.score, r.marks, r.total_marks, r.pass_mark, r.submitted_at, c.title AS category "
-                  "FROM results r LEFT JOIN categories c ON c.id=r.category_id WHERE r.user_id=? AND r.waiting=0 ORDER BY r.submitted_at", u["id"]):
+                  "FROM results r LEFT JOIN categories c ON c.id=r.category_id WHERE r.user_id=? AND r.waiting=0" + REGULAR + " ORDER BY r.submitted_at", u["id"]):
         if r["quiz_id"] not in best or r["score"] > best[r["quiz_id"]]["score"]:
             best[r["quiz_id"]] = r
     papers = sorted(best.values(), key=lambda r: r["submitted_at"], reverse=True)
@@ -6535,7 +6589,7 @@ def year_record(user, year):
     own, args = own_results(user)
     first, last = (int(datetime(y, 1, 1, tzinfo=TZ).timestamp()) for y in (year, year + 1))
     found = rows("SELECT r.user_id, r.quiz_id, r.quiz_title, r.test_type, r.score, r.marks, r.total_marks, r.submitted_at "
-                 "FROM results r WHERE r.waiting=0 AND r.submitted_at>=? AND r.submitted_at<?" + own, first, last, *args)
+                 "FROM results r WHERE r.waiting=0 AND r.submitted_at>=? AND r.submitted_at<?" + REGULAR + own, first, last, *args)
     best = {}
     for x in found:
         key = x["user_id"], x["quiz_id"]
@@ -6576,7 +6630,7 @@ def admin_analytics(user):
         st.subheader("Classes")
         groups = {}
         for f in rows("SELECT u.id, u.class_name, COUNT(*) AS n, SUM(r.score) AS total FROM results r "
-                      "JOIN users u ON u.id=r.user_id WHERE r.waiting=0 AND u.role='student'" + own + " GROUP BY u.id, u.class_name", *args):
+                      "JOIN users u ON u.id=r.user_id WHERE r.waiting=0 AND u.role='student'" + REGULAR + own + " GROUP BY u.id, u.class_name", *args):
             for c in split_classes(f["class_name"]) or ["No class"]:  # a student of two classes counts in both
                 if teacher_classes(user) and not is_own_class(user, c):
                     continue
@@ -6587,7 +6641,7 @@ def admin_analytics(user):
     with right, st.container(border=True, key="card_students"):
         st.subheader("Top students")
         found = rows("SELECT u.name, u.roll_no, u.class_name, COUNT(*) AS n, AVG(r.score) AS score FROM results r "
-                     "JOIN users u ON u.id=r.user_id WHERE r.waiting=0 AND u.role='student'" + own +
+                     "JOIN users u ON u.id=r.user_id WHERE r.waiting=0 AND u.role='student'" + REGULAR + own +
                      " GROUP BY u.id, u.name, u.roll_no, u.class_name ORDER BY AVG(r.score) DESC, COUNT(*) DESC LIMIT 10", *args)
         st.html(bars([(f"{i}. {f['name']}", float(f["score"]),
                        ", ".join(filter(None, [f["roll_no"], f["class_name"], count(f["n"], "attempt")])))
@@ -6991,8 +7045,8 @@ def admin_users(user):
     role = "teacher" if teachers else c.selectbox("Role", ["All", "student", "teacher", "admin"], key="role_filter")
     like = f"%{word}%"
     in_class = "%" + re.sub(r"([!%_])", r"!\1", CLASS_SEP + class_name + CLASS_SEP) + "%"
-    found = rows("""SELECT u.*, (SELECT COUNT(*) FROM results r WHERE r.user_id=u.id) AS taken,
-                    (SELECT AVG(r.score) FROM results r WHERE r.user_id=u.id AND r.waiting=0) AS average,
+    found = rows("""SELECT u.*, (SELECT COUNT(*) FROM results r WHERE r.user_id=u.id AND r.test_type<>'Practice') AS taken,
+                    (SELECT AVG(r.score) FROM results r WHERE r.user_id=u.id AND r.waiting=0 AND r.test_type<>'Practice') AS average,
                     (SELECT COUNT(*) FROM quizzes q WHERE q.created_by=u.id) AS papers FROM users u
                     WHERE (LOWER(u.name) LIKE ? OR u.email LIKE ? OR LOWER(u.roll_no) LIKE ?)
                     AND (?='All' OR ? || u.class_name || ? LIKE ? ESCAPE '!') AND (?='All' OR u.role=?)
@@ -7019,10 +7073,10 @@ def admin_users(user):
     history = rows("SELECT quiz_id, quiz_title, test_type, marks, total_marks, score, waiting, xp, submitted_at FROM results WHERE user_id=? "
                    "ORDER BY submitted_at DESC LIMIT 500", picked)
     if history:
-        st.dataframe(pd.DataFrame([{"Paper": h["quiz_title"], "Marks": f"{num(h['marks'])} / {num(h['total_marks'])}",
+        st.dataframe(pd.DataFrame([{"Paper": h["quiz_title"], "Type": h["test_type"], "Marks": f"{num(h['marks'])} / {num(h['total_marks'])}",
                                     "Percent": None if h["waiting"] else h["score"], "Grade": WAITING if h["waiting"] else grade(h["score"]), "XP": h["xp"],
                                     "Date": when(h["submitted_at"])} for h in history]), hide_index=True)
-        st.download_button(":material/print: Progress report for parents", progress_report(u, history), file_name(u["name"]) + "_report.html",
+        st.download_button(":material/print: Progress report for parents", progress_report(u, [h for h in history if h["test_type"] != PRACTICE]), file_name(u["name"]) + "_report.html",
                            "text/html")
     face = get_profiles([picked]).get(picked, {})
     if face.get("photo") or face.get("status"):
