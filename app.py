@@ -634,6 +634,34 @@ UR = {
     "Candy": "کینڈی",
     "Gold": "سنہرا",
     "Rainbow": "قوسِ قزح",
+    # messages
+    ":material/chat: Messages": ":material/chat: پیغامات",
+    "Messages": "پیغامات",
+    "You have a new message from the school.": "اسکول سے آپ کے لیے ایک نیا پیغام آیا ہے۔",
+    "You have {n} new messages from the school.": "اسکول سے آپ کے لیے {n} نئے پیغامات آئے ہیں۔",
+    "Open messages": "پیغامات کھولیں",
+    "Write to your teachers or to the school office.": "اپنے اساتذہ یا اسکول کے دفتر کو پیغام بھیجیں۔",
+    "The school can read all messages. Please be polite.": "اسکول تمام پیغامات پڑھ سکتا ہے۔ براہِ کرم ادب سے بات کریں۔",
+    "School office": "اسکول کا دفتر",
+    "Fees, leave and other questions": "فیس، چھٹی اور دوسرے سوالات",
+    "Former teacher": "سابق استاد",
+    ":material/arrow_back: Back": ":material/arrow_back: واپس جائیں",
+    "Write your first message below.": "نیچے اپنا پہلا پیغام لکھیں۔",
+    "Only the newest {n} messages are shown.": "یہاں صرف آخری {n} پیغامات دکھائے گئے ہیں۔",
+    "This message was removed by the school.": "یہ پیغام اسکول نے ہٹا دیا ہے۔",
+    "Parent of {name}": "{name} کے والدین",
+    "Your message": "آپ کا پیغام",
+    "Write here...": "یہاں لکھیں...",
+    "Send": "بھیجیں",
+    "Check for new messages": "نئے پیغامات دیکھیں",
+    "Finish your quiz first. Then you can open your messages.": "پہلے اپنا کوئز مکمل کریں۔ پھر آپ اپنے پیغامات کھول سکیں گے۔",
+    ":material/chat: Write to the school": ":material/chat: اسکول کو پیغام بھیجیں",
+    "Close messages": "پیغامات بند کریں",
+    "Write a message first.": "پہلے پیغام لکھیں۔",
+    "This message is too long.": "یہ پیغام بہت لمبا ہے۔",
+    "You cannot write to this person any more.": "اب آپ ان کو پیغام نہیں بھیج سکتے۔",
+    "The school has switched off messages for you. Please talk to the school.": "اسکول نے آپ کے لیے پیغامات بند کر دیے ہیں۔ براہِ کرم اسکول سے رابطہ کریں۔",
+    "You have sent many messages today. Please write again tomorrow.": "آج آپ بہت سے پیغامات بھیج چکے ہیں۔ براہِ کرم کل دوبارہ لکھیں۔",
     # parents
     "For parents": "والدین کے لیے",
     "This link does not work. It may be old. Please ask the school for a new link.": "یہ لنک کام نہیں کر رہا۔ شاید یہ پرانا ہو گیا ہے۔ براہِ کرم اسکول سے نیا لنک لے لیں۔",
@@ -816,6 +844,15 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY, at BIGINT NOT NULL, user_id TEXT NOT NULL, who TEXT NOT NULL,
        action TEXT NOT NULL, target TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_activity_at ON activity(at)",
+    # messages. One chat for each student (or parent of a student: side) and staff member; staff_id '' is the school office, which
+    # every admin answers. All times are milliseconds. Whoever may read or write is decided only by the functions of "messages"
+    """CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, side TEXT NOT NULL, staff_id TEXT NOT NULL DEFAULT '',
+       created_at BIGINT NOT NULL, last_at BIGINT NOT NULL DEFAULT 0, seen_them BIGINT NOT NULL DEFAULT 0, seen_staff BIGINT NOT NULL DEFAULT 0,
+       UNIQUE(user_id, side, staff_id))""",
+    """CREATE TABLE IF NOT EXISTS chat_lines(id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, at BIGINT NOT NULL, by_staff INTEGER NOT NULL,
+       name TEXT NOT NULL, body TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX IF NOT EXISTS ix_chat_lines ON chat_lines(chat_id, at)",
+    "CREATE INDEX IF NOT EXISTS ix_chats_staff ON chats(staff_id, last_at)",
     # what a student bought with coins on the Rewards page
     """CREATE TABLE IF NOT EXISTS purchases(user_id TEXT NOT NULL, item TEXT NOT NULL, coins INTEGER NOT NULL,
        created_at BIGINT NOT NULL, PRIMARY KEY(user_id, item))""",
@@ -830,6 +867,7 @@ SCHEMA = [
 REAL0, REAL1 = "DOUBLE PRECISION NOT NULL DEFAULT 0", "DOUBLE PRECISION NOT NULL DEFAULT 1"
 NEW_COLUMNS = {
     "users": {"roll_no": "TEXT NOT NULL DEFAULT ''",
+              "chat_off": "TEXT NOT NULL DEFAULT ''",  # who may not write messages: '', 'student', 'parent' or 'student,parent'
               # wrong passwords from a browser that knows this account are counted apart, see log_in
               "known_fails": "INTEGER NOT NULL DEFAULT 0", "known_until": "BIGINT NOT NULL DEFAULT 0",
               "phone": "TEXT NOT NULL DEFAULT ''",  # of a parent, like 923001234567. Only staff may see it
@@ -3129,6 +3167,18 @@ header[data-testid="stHeader"]{background:transparent}
 .st-key-card_answers{padding:26px 26px 14px;height:100%}.st-key-card_answers h3{padding:0}.q-tick{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:#DDF8E6;color:#1FA552}
 .q-miss{background:#FFF6F6;border-color:#FFC9CB}.q-miss .q-tick{background:#FFE1E2;color:#D93A3F}.q-yes{color:#15803D}.q-no-no{color:#C62828}.st-key-card_answers .q-item{align-items:flex-start}.st-key-card_answers .q-item>div>b{display:flex;gap:6px}
 .st-key-acts_result{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 0}.st-key-acts_result>div{width:auto!important}.stApp .st-key-acts_result :is(button,a){border-radius:99px;min-height:50px;padding:6px 24px}
+/* messages of students and parents: the button covers the whole line of a person. The box of an open chat starts at its end */
+.st-key-mail_page{scroll-margin-top:104px}
+[class*="st-key-mail_to_"]{position:relative;gap:0;border-radius:18px;background:#fff;border:1px solid #ECE7FC;box-shadow:0 14px 30px -22px #4C35BE66}[class*="st-key-mail_to_"]:hover{border-color:#B5A5FF;background:#FBFAFF}
+[class*="st-key-mail_to_"]:has(button:focus-visible){outline:3px solid #7C5CFF;outline-offset:2px}
+.stApp [class*="st-key-mail_to_"] .stElementContainer:has(button){position:absolute;inset:0;width:100%!important;height:100%;z-index:1}.stApp [class*="st-key-mail_to_"] :is(.stButton,button){width:100%;height:100%;opacity:0;cursor:pointer}.stApp [class*="st-key-mail_to_"] .stButton{opacity:1}
+.q-mail{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:66px}.q-mail>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.q-mail b{display:block;font-weight:800}.q-mail small{display:block;color:#645E86;font-size:.86rem;line-height:1.5}
+.q-mail-end{display:grid;justify-items:end;gap:5px;flex:none;max-width:40%;text-align:end}.q-mail-new{font-style:normal;font-weight:800;font-size:.84rem;line-height:24px;min-width:24px;padding:0 7px;border-radius:99px;text-align:center;background:#D32F2F;color:#fff}
+.q-mail.q-mail-head{padding:0 2px;min-height:0;margin-top:-10px}.q-mail-head b{font-size:1.15rem}
+.q-mail-box{display:flex;flex-direction:column-reverse;max-height:min(54vh,560px);overflow-y:auto;background:#fff;border:1px solid #ECE7FC;border-radius:20px;padding:14px}.q-mail-box .q-chat{max-height:none;overflow:visible}
+.q-mail-none{text-align:center;color:#645E86;padding:22px 8px}.q-mail-gone{font-style:italic;opacity:.8}
+.st-key-row_mail{background:#EBE5FF;border:1px solid #CFC3FF;border-radius:16px;padding:10px 14px}.st-key-row_mail [data-testid="stColumn"]:last-child{flex:0 0 auto}.q-mail-say{font-weight:700}
+@media(max-width:640px){.stApp .st-key-tabs_short [data-testid="stHorizontalBlock"]>:nth-child(5):last-child{grid-column:1/-1}.q-mail{gap:10px;padding:10px 12px}.q-mail small{font-size:.8rem}.q-mail-end{max-width:96px}.q-mail-box{max-height:38vh;padding:10px}}
 /* rewards */
 [class*="st-key-card_career_on"],[class*="st-key-card_frame_on"]{border:2px solid #5B3DF5}[class*="st-key-card_career_shut"] .q-av{filter:grayscale(1);opacity:.45}
 /* login: two halves */
@@ -3177,6 +3227,20 @@ header[data-testid="stHeader"]{background:transparent}
  .st-key-card_score{padding:28px 14px 16px}.st-key-card_answers{padding:20px 14px 10px}.q-boxes{gap:8px}.q-boxes>div{padding:10px 8px;gap:8px}.q-boxes b{font-size:1rem}
  .st-key-acts_result>div{width:100%!important}.stApp .st-key-acts_result :is(button,a){width:100%}.q-item{padding:10px;gap:10px}}
 @media(prefers-reduced-motion:reduce){.q-fall>i{animation:none}}
+/* messages. The lines of a chat in a box that starts at the newest message */
+.q-chat{display:flex;flex-direction:column;gap:10px}
+.q-say{align-self:flex-start;max-width:min(84%,560px);min-width:0;padding:9px 14px 7px;border-radius:18px;background:#fff;border:1px solid #E1DAF8;border-end-start-radius:5px;color:#221B4B}
+.q-say-me{align-self:flex-end;background:#5B3DF5;border-color:#5B3DF5;color:#fff;border-end-start-radius:18px;border-end-end-radius:5px}
+.q-say b{display:block;font-size:.84rem;font-weight:700;color:#4526CC;unicode-bidi:plaintext}.q-say small{display:block;font-size:.76rem;color:#645E86;text-align:end;margin-top:2px}
+.stApp .q-say p{margin:0;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}.q-say-me :is(b,small){color:#E4DCFF}
+.stApp .q-say-off p{font-style:italic;opacity:.8}
+.st-key-chat_scroll{display:flex;flex-direction:column-reverse;justify-content:flex-start;max-height:max(260px,50vh);overflow-y:auto;background:#F7F5FF;border:1px solid #E7E2FA;border-radius:16px;padding:14px}.st-key-chat_scroll>div{flex:none}
+[class*="st-key-chat_line_"]{flex-direction:row;align-items:center;gap:4px}[class*="st-key-chat_line_me"]{flex-direction:row-reverse;justify-content:flex-start}[class*="st-key-chat_line_"]>div{width:auto!important;flex:0 0 auto}
+[class*="st-key-chat_line_"]>div:first-child{flex:0 1 auto;min-width:0;max-width:min(calc(100% - 44px),560px)}[class*="st-key-chat_line_"] .q-say{max-width:100%}
+.stApp [class*="st-key-chat_line_"] button{min-height:36px;padding:2px 6px}.stApp [class*="st-key-chat_line_"] button p{color:#645E86!important}.stApp [class*="st-key-chat_line_"] button:hover p{color:#B91C1C!important}
+.q-new{display:inline-block;min-width:22px;border-radius:99px;padding:1px 7px;margin-inline-start:8px;background:#D93A3F;color:#fff;font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:800;text-align:center;vertical-align:middle}
+@media(max-width:640px){.st-key-chat_scroll{max-height:max(240px,42vh);padding:10px}.st-key-card_chat{padding:14px 12px}}
+.q-last{color:#4B4570;font-size:.95rem;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
 @media(prefers-reduced-motion:reduce){.q-splash,.q-load i{animation-duration:.01s}}
 </style>"""
 
@@ -3420,9 +3484,13 @@ def picture_html(image_id, alt=""):
 TO_TOP = 'document.querySelector("[data-testid=stMain]")?.scrollTo(0, 0);'  # a new page starts at its top
 
 
+def to_top():
+    add_script(f"{TO_TOP} // {ms_now()}")  # the time makes it new, because the browser does not run the same script again
+
+
 def go(page, **extra):
     if st.session_state.get("page") != page:
-        add_script(TO_TOP)
+        to_top()
     st.session_state.page = page
     for key, value in extra.items():
         st.session_state[key] = value
@@ -3901,6 +3969,12 @@ def home_page(user):
         with right:
             lang_button("lang_home", user)
     st.html(f'<div class="q-phone">{chips(user, s)}</div>')
+    news = chat_unread_them(user["id"], "student") if user["role"] == "student" else 0
+    if news:
+        with st.container(key="row_mail"):
+            left, right = st.columns(2)
+            left.html(f'<div class="q-mail-say">{t("You have a new message from the school." if news == 1 else "You have {n} new messages from the school.", n=news)}</div>')
+            right.button(t("Open messages"), key="mail_home", type="primary", on_click=go, args=("chat",), kwargs={"mail_with": None})
     if st.session_state.get("show_roll"):
         st.success(t("Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.", roll=md(user["roll_no"])))
     notes = notices_html(user)
@@ -3948,7 +4022,7 @@ def home_page(user):
                         f'<div class="q-part {tint(c["title"])}"><div class="q-bar"><i style="width:{percent}"></i></div><b>{iso(percent)}</b></div>')
                 st.button(t("See papers") if done == len(papers) else t("Continue") if done else t("Start"), key=f"cat_{c['id']}", width="stretch",
                           type="secondary" if done == len(papers) else "primary", on_click=go, args=("quizzes",), kwargs={"cat_filter": c["title"]})
-    shortcuts(user, s, any(shelf(q) == "practice" for q in quizzes))
+    shortcuts(user, s, any(shelf(q) == "practice" for q in quizzes), news)
     with st.container(key="duo_last"):
         left, right = st.columns([7, 3])
         with left:
@@ -3971,10 +4045,11 @@ def shelf(q):
     return {"open": "practice", "missed": ""}.get(q["group"], q["group"])
 
 
-def shortcuts(user, stats, practice):
+def shortcuts(user, stats, practice, news=0):
     """Big buttons for the things a student does often."""
     notes, live = switch("study_notes") and notes_exist(secret("DATABASE_URL")), switch("live_quiz")
-    total = practice + bool(stats["everything"]) + bool(notes) + live
+    mail = user["role"] == "student" and chat_on()
+    total = practice + bool(stats["everything"]) + bool(notes) + live + mail
     if not total:
         return
     with st.container(key="tabs_short"):
@@ -3990,6 +4065,8 @@ def shortcuts(user, stats, practice):
         if live:
             with next(cols):
                 game_button(user)
+        if mail:
+            next(cols).button(t(":material/chat: Messages") + mail_count(news), key="chat_home", width="stretch", on_click=go, args=("chat",), kwargs={"mail_with": None})
 
 
 def quizzes_page(user):
@@ -5160,7 +5237,7 @@ Answer: The Earth turns once in 24 hours."""
 
 def to(page, **extra):
     if st.session_state.get("apage") != page:
-        add_script(TO_TOP)
+        to_top()
     st.session_state.apage = page
     for key, value in extra.items():
         st.session_state[key] = value
@@ -5204,6 +5281,9 @@ def dashboard_tasks(user, papers, own, args):
     if marking:
         out.append((f"{count(sum(int(x['n']) for x in marking), 'short answer')} to mark", f"In {count(len(marking), 'paper')}. Students wait for these marks.",
                     "Mark answers", "results", {"result_quiz": marking[0]["quiz_id"], "result_view": TO_MARK, "results_of": ONE_PAPER}))
+    unread = staff_unread(user)
+    if unread:
+        out.append((count(unread, "new message"), "From students and parents.", "Read", "chat", {"schat_show": CHAT_MINE, "schat_find": ""}))
     reported = open_reports(user)
     if reported:
         out.append((f"{count(len(reported), 'question')} reported by students", reported[0]["question"][:90], "Check", "questions", {"q_view": REPORTS}))
@@ -7149,13 +7229,20 @@ def phone_form(user):
                            (f"\n- and {len(problems) - 15} more" if len(problems) > 15 else ""))
 
 
+def parent_of(token):
+    """The student of a private link, fresh from the database. None when the link is wrong, was cancelled or links are switched off."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token) or not switch("parent_links"):
+        return None
+    return one("SELECT u.id, u.name, u.roll_no, u.class_name, u.role FROM parent_links p JOIN users u ON u.id=p.user_id "
+               "WHERE p.token=? AND u.role='student' AND u.banned=0", sha(token))
+
+
 def parent_page(token):
-    """What a parent sees with a private link. It only reads: no login, nothing is saved. One button changes the language."""
-    u = one("SELECT u.id, u.name, u.roll_no, u.class_name, u.role FROM parent_links p JOIN users u ON u.id=p.user_id "
-            "WHERE p.token=? AND u.role='student' AND u.banned=0", sha(token)) if re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token) else None
+    """What a parent sees with a private link, without a login. Only a message to the school is saved. One button changes the language."""
+    u = parent_of(token)
     st.html(f'<div class="q-top">{logo(36)}<div>Qwizly<span style="display:block;margin:0;white-space:nowrap">{t("For parents")}</span></div>{school_line()}</div>')
     lang_button("lang_parent", parent=True)
-    if not u or not switch("parent_links"):
+    if not u:
         st.html(f'<div class="q-empty">{t("This link does not work. It may be old. Please ask the school for a new link.")}</div>')
         return
     best = {}
@@ -7167,16 +7254,18 @@ def parent_page(token):
     about = filter(None, [u["roll_no"], *split_classes(u["class_name"])])
     st.html(f'<div class="q-head">{avatar(u["name"], None, "q-av q-av-pod")}<div><div class="q-big" style="margin:0;overflow-wrap:anywhere" dir="auto">'
             f'{esc(u["name"])}</div><div class="q-meta">{facts_html(about)}</div></div></div>')
-    if papers:
-        average = round(sum(r["score"] for r in papers) / len(papers), 1)
-        stats_row([(t("Average score"), f"{average:g}%"), (t("Grade"), grade(average)), (t("Papers taken"), len(papers))])
-    came = attendance_line(u["id"])
-    if came:
-        st.html(f'<div class="q-note"><div class="q-body"><b>{esc(came)}</b></div></div>')
-    notes = notices_html(u)
-    if notes:
-        st.subheader(t("Notices"))
-        st.html(notes)
+    with st.container():  # always one part of the page, or a new notice would interrupt a parent who is writing a message
+        if papers:
+            average = round(sum(r["score"] for r in papers) / len(papers), 1)
+            stats_row([(t("Average score"), f"{average:g}%"), (t("Grade"), grade(average)), (t("Papers taken"), len(papers))])
+        came = attendance_line(u["id"])
+        if came:
+            st.html(f'<div class="q-note"><div class="q-body"><b>{esc(came)}</b></div></div>')
+        notes = notices_html(u)
+        if notes:
+            st.subheader(t("Notices"))
+            st.html(notes)
+    parent_chat(u, token)
     if not papers:
         st.html(f'<div class="q-empty">{t("There are no results yet.")}</div>')
         return
@@ -7601,6 +7690,11 @@ def delete_user(uid, admin_id):
         for table in ("results", "attempts", "tokens", "profiles", "reports", "remarks", "parent_links", "attendance",
                       "live_players", "live_answers", "daily_answers", "ai_use", "quits", "purchases"):
             run(f"DELETE FROM {table} WHERE user_id=?", uid)
+        # a message that is being sent at this moment comes first, so no text of a deleted student is left behind
+        run("UPDATE users SET last_seen=last_seen WHERE id=?", uid)
+        run("UPDATE chats SET last_at=last_at WHERE user_id=?", uid)
+        run("DELETE FROM chat_lines WHERE chat_id IN (SELECT id FROM chats WHERE user_id=?)", uid)
+        run("DELETE FROM chats WHERE user_id=?", uid)  # the chats of a teacher who left stay, and the admin can still read them
         run("UPDATE quizzes SET created_by=? WHERE created_by=?", admin_id, uid)
         run("UPDATE bank SET owner=? WHERE owner=?", admin_id, uid)
         run("UPDATE notes SET created_by=? WHERE created_by=?", admin_id, uid)
@@ -8077,7 +8171,7 @@ BACKUP_TABLES = {"users": "Users", "categories": "Categories", "quizzes": "Paper
                  "attendance": "Attendance", "holidays": "Holidays",
                  "reports": "Reported questions",
                  "daily_sets": "Daily challenges", "daily_answers": "Daily challenge answers", "ai_use": "Use of the AI question maker",
-                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "purchases": "Rewards", "activity": "Activity log", "settings": "Settings"}
+                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "purchases": "Rewards", "chats": "Messages", "chat_lines": "Texts of messages", "activity": "Activity log", "settings": "Settings"}
 BACKUP_LIMIT = 400_000_000  # bytes after unpacking
 
 
@@ -8625,6 +8719,9 @@ def admin_school(user):
         attend = st.checkbox("Attendance: teachers mark their classes each day", attendance_on())
         study = st.checkbox("Show study notes to students", switch("study_notes"))
         live = st.checkbox("Live class quiz", switch("live_quiz"), help="The whole class answers together, with a code from the teacher.")
+        chat = st.checkbox("Messages: students and parents can write to teachers and the school", switch("chat"),
+                           help="Students write to the teachers of their classes or to the school office, parents with their private link. "
+                                "Students cannot write to each other. The admin can read all messages.")
         daily = st.checkbox("Daily challenge: 5 questions for each class every day", switch("daily"),
                             help="It uses only the questions that are marked for it in Questions, Question bank.")
         ai_most = st.number_input("AI question maker: questions for each teacher in a day (0 = off)", 0, 1000, ai_limit(),
@@ -8672,7 +8769,7 @@ def admin_school(user):
                      ("certificates", str(int(awards))), ("certificate_limit", num(limit)),
                      ("attendance", str(int(attend))),
                      ("study_notes", str(int(study))),
-                     ("live_quiz", str(int(live))),
+                     ("live_quiz", str(int(live))), ("chat", str(int(chat))),
                      ("student_profiles", str(int(faces))), ("allow_signup", str(int(signup))), ("student_edit", str(int(edit))), ("student_reports", str(int(reports))),
                      ("photos", photos), ("school_name", " ".join(name.split())), ("school_line", line.strip()), ("school_logo", image),
                      ("daily", str(int(daily))), *([("ai_limit", str(ai_most))] if ai_most is not None else [])):
@@ -8682,7 +8779,7 @@ def admin_school(user):
     st.rerun()
 
 
-MENU = {"Every day": ["dash", "attend", "live", "notices"], "Papers": ["create", "papers", "questions", "notes", "cats"],
+MENU = {"Every day": ["dash", "attend", "live", "notices", "chat"], "Papers": ["create", "papers", "questions", "notes", "cats"],
         "Students": ["users", "classes", "results", "analytics"], "Settings": ["school"]}
 
 
@@ -8740,8 +8837,14 @@ def admin_panel(user):
         pages["classes"] = (":material/school: Classes", admin_classes)
         pages["users"] = (":material/group: Users", admin_users)
         pages["school"] = (":material/settings: School", admin_school)
+    if chat_on():
+        unread = staff_unread(user)
+        pages["chat"] = (":material/chat: Messages" + (f" ({unread})" if unread else ""), admin_chats)
     page = st.session_state.get("apage", "dash")
     page = page if page in pages else "dash"
+    if page != "chat":
+        for k in ("schat", "schat_auto"):  # the next visit starts with the list of chats
+            st.session_state.pop(k, None)
     if page != "users":
         st.session_state.pop("import_report", None)
     if page != "school":
@@ -8761,6 +8864,543 @@ def admin_panel(user):
                    "Add DATABASE_URL in the app secrets before real students join.")
     finish_expired()
     pages[page][1](user)
+
+
+# ------------------------------------------------------------------ messages
+# Students and parents write to a teacher of the student or to the school office. Nobody else: there is no chat between students.
+# "them" is the student or the parent, "staff" the teacher or an admin. Every function checks the rights again in the database.
+CHAT_MAX = 1000           # letters in one message
+CHAT_DAY = 30             # messages that a student, or the parent of a student, can send in a day
+CHAT_SHOWN = 100          # newest messages on the screen
+CHAT_LIST = 300           # newest chats in the list of a staff member
+CHAT_KEEP_DAYS = 365      # older messages are deleted, so the free database does not fill up
+CHAT_LOOK = 25            # seconds between two looks for new messages, only while a chat is open
+CHAT_REST = 15 * 60       # after this time without a tap the looking stops, so a forgotten page does not keep the database awake
+
+
+def chat_on():
+    return switch("chat")
+
+
+def chat_student(uid, side):
+    """The student fresh from the database when this side may use messages, else None. A parent also needs a working private link."""
+    u = one("SELECT id, name, roll_no, class_name, role, chat_off FROM users WHERE id=? AND role='student' AND banned=0", uid)
+    if not u or side not in ("student", "parent") or not chat_on():
+        return None
+    if side == "parent" and (not switch("parent_links") or not one("SELECT user_id FROM parent_links WHERE user_id=?", uid)):
+        return None
+    return u
+
+
+def chat_staff(student):
+    """Whom this student (or the parent) can write to: [{id, name, classes}]. The school office is first, with id ''.
+    Then the teachers of the student's classes, and teachers who are not limited to classes."""
+    found = rows("SELECT id, name, class_name, role FROM users WHERE role='teacher' AND banned=0 ORDER BY name")
+    return [{"id": "", "name": "", "classes": []}] + [{"id": x["id"], "name": x["name"], "classes": teacher_classes(x)} for x in found if may_see_student(x, student)]
+
+
+# the rights of chat_student as an SQL condition for a table `chats c`
+CHAT_THEM = (" AND EXISTS (SELECT 1 FROM users u WHERE u.id=c.user_id AND u.role='student' AND u.banned=0) "
+             "AND (c.side='student' OR EXISTS (SELECT 1 FROM parent_links p WHERE p.user_id=c.user_id))")
+# the newest message of a chat for a list, empty when it was removed
+CHAT_LAST = ("COALESCE((SELECT MAX(CASE WHEN x.hidden=1 THEN '' ELSE x.body END) FROM chat_lines x WHERE x.chat_id=c.id AND x.at=c.last_at),'') AS last, "
+             "COALESCE((SELECT MAX(x.by_staff) FROM chat_lines x WHERE x.chat_id=c.id AND x.at=c.last_at),0) AS last_by_staff")
+
+
+def chat_open(side):
+    """Are messages of this side switched on?"""
+    return chat_on() and (side == "student" or side == "parent" and switch("parent_links"))
+
+
+def chat_find(uid, side, staff_id):
+    """The chat of a student or a parent with one staff member, or None. Also None as soon as this side may not use messages any more."""
+    return one("SELECT c.* FROM chats c WHERE c.user_id=? AND c.side=? AND c.staff_id=?" + CHAT_THEM, uid, side, staff_id) if chat_open(side) else None
+
+
+def chats_of_them(uid, side):
+    """All chats of a student or a parent, newest first, with staff_name, last (text), last_by_staff and unread (number of new messages).
+    can_write is False when the teacher left or does not teach this student any more. The office has staff_id ''. staff_name is '' for the
+    office, but also for a teacher whose account was deleted."""
+    student = chat_student(uid, side)
+    if not student:
+        return []
+    now_open = {x["id"] for x in chat_staff(student)}
+    found = rows(f"SELECT c.*, COALESCE(s.name,'') AS staff_name, {CHAT_LAST}, (SELECT COUNT(*) FROM chat_lines x WHERE x.chat_id=c.id AND x.by_staff=1 AND x.hidden=0 AND "
+                 "x.at>c.seen_them) AS unread FROM chats c LEFT JOIN users s ON s.id=c.staff_id WHERE c.user_id=? AND c.side=? ORDER BY c.last_at DESC", uid, side)
+    return [{**c, "can_write": c["staff_id"] in now_open and side not in student["chat_off"].split(",")} for c in found]
+
+
+def chat_unread_them(uid, side):
+    """New answers for a student or a parent."""
+    return one("SELECT COUNT(*) AS n FROM chat_lines x JOIN chats c ON c.id=x.chat_id WHERE c.user_id=? AND c.side=? AND x.by_staff=1 AND x.hidden=0 "
+               "AND x.at>c.seen_them AND c.last_at>c.seen_them" + CHAT_THEM, uid, side)["n"] if chat_open(side) else 0
+
+
+def chat_text(body):
+    """Returns (clean text, error key). The error is an English sentence for t()."""
+    body = str(body or "").replace("\0", "").replace("\r", "").encode("utf-8", "ignore").decode()  # half an emoji cannot be saved
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    if all(unicodedata.category(c)[0] in "CZ" for c in body):  # only invisible signs
+        body = ""
+    return (body, "") if 0 < len(body) <= CHAT_MAX else ("", "Write a message first." if not body else "This message is too long.")
+
+
+def chat_add(run, chat_id, by_staff, name, body):
+    """Save one line. The time always grows inside a chat, so the order is right also when two people write at once.
+    The caller has locked the row of the chat. Without that two lines can get the same time, and one of them would never count as unread."""
+    last = run("SELECT last_at FROM chats WHERE id=?", chat_id).fetchone()[0]
+    at = max(ms_now(), last + 1)
+    run("INSERT INTO chat_lines(id, chat_id, at, by_staff, name, body) VALUES(?,?,?,?,?,?)", new_id(), chat_id, at, int(by_staff), name, body)
+    run(f"UPDATE chats SET last_at=?, {'seen_staff' if by_staff else 'seen_them'}=? WHERE id=?", at, at, chat_id)
+
+
+def chat_write(uid, side, staff_id, body):
+    """A student or a parent sends a message. Returns an error key for t(), or ''. The caller has checked the login or the private link."""
+    body, error = chat_text(body)
+    if error:
+        return error
+    student = chat_student(uid, side)
+    if not student or staff_id not in {x["id"] for x in chat_staff(student)}:
+        return "You cannot write to this person any more."
+    if side in student["chat_off"].split(","):
+        return "The school has switched off messages for you. Please talk to the school."
+    with tx() as run:
+        # one message after the other, so nobody gets around the limit
+        if not run("UPDATE users SET last_seen=last_seen WHERE id=? AND role='student' AND banned=0", uid).rowcount:
+            return "You cannot write to this person any more."  # blocked or deleted a moment ago
+        old = run("SELECT x.body, x.at, x.by_staff FROM chat_lines x JOIN chats c ON c.id=x.chat_id WHERE c.user_id=? AND c.side=? AND c.staff_id=? "
+                  "ORDER BY x.at DESC LIMIT 1", uid, side, staff_id).fetchone()
+        if old and not old[2] and old[0] == body and ms_now() - old[1] < 10_000:
+            return ""  # a double tap
+        sent = run("SELECT COUNT(*) FROM chat_lines x JOIN chats c ON c.id=x.chat_id WHERE c.user_id=? AND c.side=? AND x.by_staff=0 AND x.at>=?",
+                   uid, side, day_start(today()) * 1000).fetchone()[0]
+        if sent >= CHAT_DAY:
+            return "You have sent many messages today. Please write again tomorrow."
+        # DO UPDATE changes nothing, but it locks a chat that is there already, against an answer in the same moment
+        run("INSERT INTO chats(id, user_id, side, staff_id, created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id, side, staff_id) DO UPDATE "
+            "SET last_at=chats.last_at", new_id(), uid, side, staff_id, ms_now())
+        chat_id = run("SELECT id FROM chats WHERE user_id=? AND side=? AND staff_id=?", uid, side, staff_id).fetchone()[0]
+        chat_add(run, chat_id, False, student["name"], body)
+    return ""
+
+
+def staff_chats(user, chat_id=""):
+    """The chats this person may read, newest first: an admin all, a teacher only the own ones with students of the own classes.
+    With student, roll_no, class_name, staff_name, last (text), last_by_staff, unread (only for chats this person answers).
+    A long list ends after CHAT_LIST chats, but all chats that wait for this person are in it."""
+    # read again, because a page that stays open still has the old role and classes
+    user = one("SELECT id, role, class_name FROM users WHERE id=? AND banned=0 AND role IN ('admin','teacher')", user["id"]) if chat_on() else None
+    if not user:
+        return []
+    mine, args = only_mine(user)
+    where, args = ("", ()) if user["role"] == "admin" else (" AND c.staff_id=? AND u.role='student'" + mine, (user["id"], *args))
+    if chat_id:
+        where, args = where + " AND c.id=?", (*args, chat_id)
+    sql = (f"SELECT c.*, u.name AS student, u.roll_no, u.class_name, u.role AS student_role, u.banned, u.chat_off, COALESCE(s.name,'') AS staff_name, {CHAT_LAST}, "
+           "(SELECT COUNT(*) FROM chat_lines x WHERE x.chat_id=c.id AND x.by_staff=0 AND x.hidden=0 AND x.at>c.seen_staff) AS unread "
+           f"FROM chats c JOIN users u ON u.id=c.user_id LEFT JOIN users s ON s.id=c.staff_id WHERE c.last_at>0{where}")
+    found = rows(sql + f" ORDER BY c.last_at DESC LIMIT {CHAT_LIST}", *args)
+    if len(found) == CHAT_LIST:
+        have = {c["id"] for c in found}
+        found += [c for c in rows(sql + " AND c.staff_id=? AND c.last_at>c.seen_staff ORDER BY c.last_at DESC", *args,
+                                  "" if user["role"] == "admin" else user["id"]) if c["unread"] and c["id"] not in have]
+    for c in found:
+        c["answers"] = chat_answers(user, c) and c["student_role"] == "student"
+        c["unread"] = c["unread"] if c["answers"] else 0
+    return found
+
+
+def chat_answers(user, chat):
+    """May this person write in the chat? The teacher in the own chats, every admin for the office. An admin only reads the chats of teachers."""
+    return chat["staff_id"] == ("" if user["role"] == "admin" else user["id"])
+
+
+def staff_chat(user, chat_id):
+    """One chat of staff_chats, or None when this person may not read it."""
+    return next(iter(staff_chats(user, chat_id)), None) if chat_id else None
+
+
+def chat_unread_staff(user):
+    """New messages that wait for an answer of this person."""
+    if user["role"] not in ("admin", "teacher") or not chat_on():
+        return 0
+    mine, args = only_mine(user) if user["role"] == "teacher" else ("", ())
+    return one("SELECT COUNT(*) AS n FROM chat_lines x JOIN chats c ON c.id=x.chat_id JOIN users u ON u.id=c.user_id "
+               f"WHERE c.staff_id=?{mine} AND u.role='student' AND c.last_at>c.seen_staff AND x.by_staff=0 AND x.hidden=0 AND x.at>c.seen_staff", "" if user["role"] == "admin" else user["id"], *args)["n"]
+
+
+def chat_reply(user, chat_id, body):
+    """A teacher or an admin answers. Returns an error text, or ''."""
+    body, error = chat_text(body)
+    if error:
+        return error
+    chat = staff_chat(user, chat_id)
+    if not chat or not chat["answers"]:
+        return "You cannot answer in this chat."
+    with tx() as run:
+        if not run("UPDATE chats SET last_at=last_at WHERE id=?", chat_id).rowcount:
+            return "You cannot answer in this chat."  # deleted a moment ago
+        old = run("SELECT body, at, by_staff FROM chat_lines WHERE chat_id=? ORDER BY at DESC LIMIT 1", chat_id).fetchone()
+        if old and old[2] and old[0] == body and ms_now() - old[1] < 10_000:
+            return ""
+        chat_add(run, chat_id, True, user["name"], body)
+    return ""
+
+
+def chat_lines(chat_id):
+    """The newest messages of a chat, oldest first. Only for a chat that chat_find or staff_chat gave to this person.
+    A message that the admin removed has hidden=1 and no text."""
+    found = rows("SELECT * FROM chat_lines WHERE chat_id=? ORDER BY at DESC LIMIT ?", chat_id, CHAT_SHOWN)[::-1]
+    return [{**x, "body": ""} if x["hidden"] else x for x in found]
+
+
+def chat_seen(chat_id, by_staff, at):
+    """Everything up to the message of the time `at` was on the screen. For staff only when the chat has `answers`: an admin who
+    reads the chat of a teacher must not take the new messages away from the teacher."""
+    side = "seen_staff" if by_staff else "seen_them"
+    execute(f"UPDATE chats SET {side}=? WHERE id=? AND {side}<?", at, chat_id, at)
+
+
+def is_admin_now(user):
+    """Fresh from the database: a button of a page that was open for a long time still has the old role."""
+    return bool(one("SELECT id FROM users WHERE id=? AND role='admin' AND banned=0", user["id"]))
+
+
+def chat_hide(user, line_id):
+    """An admin takes a bad message away. It stays in the database as hidden."""
+    x = one("SELECT x.id, c.user_id FROM chat_lines x JOIN chats c ON c.id=x.chat_id WHERE x.id=? AND x.hidden=0", line_id)
+    if x and is_admin_now(user):
+        execute("UPDATE chat_lines SET hidden=1 WHERE id=?", line_id)
+        log("Removed a message", person_text(x["user_id"]))
+
+
+def chat_block(user, uid, side, off):
+    """An admin stops or allows the messages of a student or of the parent."""
+    u = one("SELECT chat_off FROM users WHERE id=? AND role='student'", uid)
+    if u and side in ("student", "parent") and is_admin_now(user):
+        sides = {x for x in u["chat_off"].split(",") if x} - {side} | ({side} if off else set())
+        execute("UPDATE users SET chat_off=? WHERE id=?", ",".join(sorted(sides, reverse=True)), uid)
+        log(f"{'Stopped' if off else 'Allowed'} messages of the {side}", person_text(uid))
+
+
+def chat_cleanup():
+    """Delete messages that are older than a year, and chats without messages."""
+    old = (now() - CHAT_KEEP_DAYS * 86400) * 1000
+    execute("DELETE FROM chat_lines WHERE at<?", old)
+    execute("DELETE FROM chats WHERE last_at<?", old)
+
+
+# ---- messages: the page of teachers and admins
+CHAT_MINE, CHAT_TEACHERS, CHAT_ALL = ":material/inbox: School office", ":material/visibility: Chats of teachers", ":material/forum: All"
+CHAT_PAGE = 30            # chats on the screen before "Show more"
+CHAT_GONE = "This message was removed by the school."
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def staff_unread_of(url, who, _user):
+    return chat_unread_staff(_user)
+
+
+def staff_unread(user):
+    """chat_unread_staff for the menu and the dashboard. All admins share the number of the school office."""
+    return staff_unread_of(secret("DATABASE_URL"), "" if user["role"] == "admin" else user["id"], user)
+
+
+def staff_chat_open(chat_id=None):
+    """Open a chat, or go back to the list."""
+    to_top()
+    st.session_state.update(schat=chat_id, schat_tap=now())
+    st.session_state.pop("schat_remove", None)
+
+
+def staff_chat_send(user, chat_id, key):
+    error = chat_reply(user, chat_id, st.session_state.get(key))
+    staff_unread_of.clear()
+    if error:
+        flash(error)
+
+
+def staff_chat_remove(user, line_id):
+    chat_hide(user, line_id)
+    staff_unread_of.clear()
+    st.session_state.pop("schat_remove", None)
+    flash("Message removed.")
+
+
+def staff_chat_block(user, uid, side, off):
+    chat_block(user, uid, side, off)
+    flash("Messages stopped." if off else "Messages allowed.")
+
+
+def staff_chat_clean():
+    """Old messages are deleted once a day. The settings are remembered for some minutes, so the database says who is the first today."""
+    day = str(today())
+    if school_info(secret("DATABASE_URL")).get("chat_cleaned") != day:
+        if execute("INSERT INTO settings(k, v) VALUES('chat_cleaned', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE settings.v<>excluded.v", day):
+            chat_cleanup()
+        school_info.clear()
+
+
+def staff_chat_watch(chat_id, last_at):
+    """Looks for a new message with one small query. The page is only drawn again when there is one, or when it is time to stop looking."""
+    try:
+        x = one("SELECT last_at FROM chats WHERE id=?", chat_id)
+        if not x or x["last_at"] != last_at or now() - st.session_state.get("schat_tap", 0) >= CHAT_REST:
+            st.session_state.schat_auto = True  # this new run is not a tap of the person
+            st.rerun()
+    except Exception as error:  # a short problem with the database: look again later
+        print("Qwizly messages:", type(error).__name__)
+
+
+def chat_clock(at):
+    """Today only the time, else also the day."""
+    text = when(at // 1000)
+    return text.split(", ")[1] if at // 1000 >= day_start(today()) else text
+
+
+def chat_with(chat):
+    """The staff side of a chat, for the admin."""
+    return "School office" if not chat["staff_id"] else "To " + (chat["staff_name"] or "a teacher who left")
+
+
+def staff_say(chat, x):
+    """One message as a bubble."""
+    name = x["name"] if x["by_staff"] or chat["side"] == "student" else f"Parent of {x['name']}"
+    return (f'<div class="q-say {"q-say-me" if x["by_staff"] else "q-say-them"}{" q-say-off" if x["hidden"] else ""}"><b>{esc(name)}</b>'
+            f'<p>{CHAT_GONE if x["hidden"] else esc(x["body"])}</p><small>{chat_clock(x["at"])}</small></div>')
+
+
+def admin_chats(user):
+    ss, boss = st.session_state, user["role"] == "admin"
+    if not ss.pop("schat_auto", False):
+        ss.schat_tap = now()
+    chat = staff_chat(user, ss.schat) if ss.get("schat") else None
+    if chat:
+        for k in ("schat_show", "schat_find"):  # the list looks the same after Back
+            if k in ss:
+                ss[k] = ss[k]
+        staff_chat_page(user, chat)
+        return
+    ss.pop("schat", None)
+    staff_chat_clean()
+    page_head("Messages", "Students and parents write to the school office and to their teachers. You answer here." if boss else
+              "Students of your classes and their parents write to you. You answer here.")
+    st.info("Students and parents are told: the school admin can read all messages. " +
+            ("You can also read the chats of teachers, but only the teacher answers there." if boss else "So the admin can read this page too."))
+    chats = staff_chats(user)
+    with st.container(border=True, key="card_chats"):
+        word = " ".join(st.text_input("Find a student", placeholder="Name or roll number", key="schat_find").lower().split())
+        if boss:
+            show = st.radio("Show", [CHAT_MINE, CHAT_TEACHERS, CHAT_ALL], horizontal=True, label_visibility="collapsed", key="schat_show")
+            chats = [c for c in chats if show == CHAT_ALL or c["answers"] == (show == CHAT_MINE)]
+        found = [c for c in chats if word in c["student"].lower() or word in (c["roll_no"] or "").lower()]
+        shown = found[:ss.get("schat_n", CHAT_PAGE)]
+        faces = faces_of([c["user_id"] for c in shown])
+        for c in shown:
+            tag = '<span class="q-tag q-B">Parent</span>' if c["side"] == "parent" else ""
+            new = f'<span class="q-new" title="New messages">{c["unread"]}</span>' if c["unread"] else ""
+            facts = [c["roll_no"], c["class_name"], chat_with(c) if boss and show != CHAT_MINE else "", chat_clock(c["last_at"])]
+            last = ("Answer: " if boss else "You: ") + c["last"] if c["last_by_staff"] and c["last"] else c["last"]
+            with st.container(key=f"row_open_last_chat_{c['id']}"):
+                a, b = st.columns(2)
+                a.html(f'<div class="q-head">{avatar(c["student"], faces.get(c["user_id"]))}<div><div class="q-name">{esc(c["student"])}{tag}{new}</div>'
+                       f'<div class="q-last">{esc(last[:120]) or CHAT_GONE}</div><div class="q-meta">{facts_html(filter(None, facts))}</div></div></div>')
+                b.button("Open", key=f"schat_{c['id']}", width="stretch", on_click=staff_chat_open, args=(c["id"],))
+        if not shown:
+            st.html(f'<div class="q-empty">{"No chat found." if chats else "No messages yet. A student or a parent writes first."}</div>')
+    if len(found) > len(shown):
+        st.button(f"Show more ({len(found) - len(shown)})", key="schat_more", width="stretch", on_click=lambda: ss.update(schat_n=len(shown) + CHAT_PAGE))
+
+
+def staff_chat_page(user, chat):
+    """One open chat. The parts above the answer box always stand at the same place, so a new message does not touch a half-typed answer."""
+    ss, boss, cid, parent = st.session_state, user["role"] == "admin", chat["id"], chat["side"] == "parent"
+    st.button(":material/arrow_back: Back to all messages", key="schat_back", type="tertiary", on_click=staff_chat_open)
+    lines = chat_lines(cid)
+    stopped = chat["side"] in chat["chat_off"].split(",")
+    with st.container(border=True, key="card_chat"):
+        tags = ('<span class="q-tag q-B">Parent</span>' if parent else "") + ('<span class="q-tag q-Hard">Messages stopped</span>' if stopped else "")
+        facts = [chat["roll_no"], chat["class_name"], chat_with(chat) if boss else ""]
+        st.html(f'<div class="q-head">{avatar(chat["student"], faces_of([chat["user_id"]]).get(chat["user_id"]))}<div><div class="q-name">{esc(chat["student"])}{tags}</div>'
+                f'<div class="q-meta">{facts_html(filter(None, facts))}</div></div></div>')
+        with st.container(key="chat_scroll"), st.container(key="chat_all"):
+            if not boss:
+                st.html(f'<div class="q-chat">{"".join(staff_say(chat, x) for x in lines)}</div>')
+            for x in lines if boss else ():
+                with st.container(key=f"chat_line_{'me' if x['by_staff'] else 'them'}_{x['id']}"):
+                    st.html(f'<div class="q-chat">{staff_say(chat, x)}</div>')
+                    if not x["hidden"]:
+                        st.button(":material/delete:", key=f"schat_x_{x['id']}", type="tertiary", help="Remove this message", on_click=ss.update,
+                                  kwargs={"schat_remove": None if ss.get("schat_remove") == x["id"] else x["id"]})
+                if ss.get("schat_remove") == x["id"] and not x["hidden"]:
+                    with st.container(border=True, key=f"card_chat_x_{x['id']}"):
+                        st.markdown("Remove the message above? After this, nobody can read it.")
+                        confirm("Remove message", f"schat_{x['id']}", staff_chat_remove, user, x["id"])
+        if chat["answers"]:
+            with st.form(f"schat_form_{cid}", clear_on_submit=True):
+                key = f"schat_text_{cid}"
+                st.text_area("Your answer", max_chars=CHAT_MAX, height=100, key=key, placeholder="Write your answer here")
+                st.form_submit_button(":material/send: Send", type="primary", width="stretch", on_click=staff_chat_send, args=(user, cid, key))
+        else:
+            st.info(f"You can only read this chat. It belongs to {md(chat['staff_name']) or 'a teacher who left'}. Only the teacher can answer here.")
+        if now() - ss.schat_tap < CHAT_REST:
+            st.fragment(staff_chat_watch, run_every=CHAT_LOOK)(cid, chat["last_at"])
+        else:
+            st.button(":material/refresh: Check for new messages", key="schat_look", width="stretch")
+    if boss:
+        who = "parent" if parent else "student"
+        with st.popover(f":material/{'check_circle' if stopped else 'block'}: {'Allow' if stopped else 'Stop'} messages of this {who}"):
+            st.markdown(f"This {who} can write to the school and the teachers again." if stopped else
+                        f"After this, the {who} cannot write to the school or to a teacher. Old messages stay.")
+            confirm(f"{'Allow' if stopped else 'Stop'} messages", f"schat_off_{cid}_{int(stopped)}", staff_chat_block, user, chat["user_id"], chat["side"], not stopped)
+    st.caption("Students and parents are told: the school admin can read all messages.")
+    if chat["answers"] and chat["unread"] and lines:
+        chat_seen(cid, True, lines[-1]["at"])
+        staff_unread_of.clear()
+        ss.schat_auto = True
+        st.rerun()  # the menu was drawn before: it gets the new number
+
+
+def mail_count(n):
+    return f" ({iso(n)})" if n else ""
+
+
+def mail_quiz(uid):
+    """The quiz that runs now, or None. Until it is finished there are no messages, so nobody can ask for an answer."""
+    return one("SELECT quiz_id FROM attempts WHERE user_id=? AND deadline>?", uid, now())
+
+
+def mail_open(staff_id):
+    st.session_state.update(mail_with=staff_id, mail_error="", mail_move=True)
+
+
+def mail_send(uid, side, staff_id, token):
+    ss, key = st.session_state, f"mail_text_{staff_id}"
+    # the link can be cancelled, or a quiz can start in another window, while this page is open. The page itself says so
+    if mail_quiz(uid) if side == "student" else (parent_of(token) or {}).get("id") != uid:
+        return
+    ss.mail_error = chat_write(uid, side, staff_id, ss.get(key, ""))
+    if not ss.mail_error:
+        ss[key] = ""
+
+
+def mail_person(person, classes):
+    """(name, line below the name, picture) as safe HTML. `person` has id and name; classes are those of the student."""
+    if not person["id"]:
+        return t("School office"), t("Fees, leave and other questions"), f'<span class="q-av">{ico("school")}</span>'
+    own = {c.casefold() for c in classes}
+    both = [c for c in person["classes"] if c.casefold() in own]
+    return iso(esc(person["name"])) if person["name"] else t("Former teacher"), facts_html(both) if both else t("Teacher"), avatar(person["name"])
+
+
+def mail_box(uid, side, token=""):
+    """The list of people, or the chat that is open. The caller has just checked the login or the private link."""
+    ss = st.session_state
+    if not ss.pop("mail_auto", False):  # only a tap counts, not a page that was drawn again by mail_watch
+        ss.mail_tap = now()
+    student = chat_student(uid, side)
+    if not student:
+        return
+    classes, off = split_classes(student["class_name"]), side in student["chat_off"].split(",")
+    chats = {c["staff_id"]: c for c in chats_of_them(uid, side)}
+    people = {p["id"]: p for p in chat_staff(student) if not off or p["id"] in chats}
+    for c in chats.values():  # a teacher who left: the old messages can still be read
+        people.setdefault(c["staff_id"], {"id": c["staff_id"], "name": c["staff_name"], "classes": []})
+    who = ss.get("mail_with")
+    if who in people:
+        mail_chat(student, side, token, people[who], chats.get(who), classes, off)
+    else:
+        if off:
+            st.info(t("The school has switched off messages for you. Please talk to the school."))
+        for p in people.values():
+            chat, (name, line, picture) = chats.get(p["id"]) or {}, mail_person(p, classes)
+            with st.container(key=f"mail_to_{p['id'] or 'office'}"):
+                st.html(f'<div class="q-mail">{picture}<div><b>{name}</b><small>{line}</small></div><div class="q-mail-end">'
+                        + (f'<small>{date_text(chat["last_at"] // 1000)}</small>' if chat else "")
+                        + (f'<i class="q-mail-new">{chat["unread"]}</i>' if chat.get("unread") else "") + "</div></div>")
+                st.button((md(p["name"]) or t("Former teacher") if p["id"] else t("School office")) + mail_count(chat.get("unread")),
+                          key=f"chat_with_{p['id'] or 'office'}", width="stretch", on_click=mail_open, args=(p["id"],))
+        st.caption(t("The school can read all messages. Please be polite."))
+    if ss.pop("mail_move", False):  # last on the page, so nothing above it moves and a text that is being written stays
+        st.html(script_html('document.querySelector(".st-key-mail_page")?.scrollIntoView({block: "start"});'), unsafe_allow_javascript=True)
+
+
+def mail_chat(student, side, token, person, chat, classes, off):
+    """One open chat. The parts above the text box are always the same number, or the browser would lose a half written text."""
+    ss = st.session_state
+    st.button(t(":material/arrow_back: Back"), key="mail_back", type="tertiary", on_click=mail_open, args=(None,))
+    name, line, picture = mail_person(person, classes)
+    st.html(f'<div class="q-mail q-mail-head">{picture}<div><b>{name}</b><small>{line}</small></div></div>')
+    lines = chat_lines(chat["id"]) if chat else []
+    me = t("Parent of {name}", name=esc(student["name"])) if side == "parent" else iso(esc(student["name"]))
+    says = "".join(f'<div class="q-say q-say-{"them" if x["by_staff"] else "me"}"><b>{iso(esc(x["name"])) if x["by_staff"] else me}</b><p>'
+                   + (f'<span class="q-mail-gone">{t("This message was removed by the school.")}</span>' if x["hidden"] else esc(x["body"]))
+                   + f'</p><small>{date_text(x["at"] // 1000)}</small></div>' for x in lines)
+    more = f'<div class="q-mail-none">{t("Only the newest {n} messages are shown.", n=CHAT_SHOWN)}</div>' if len(lines) == CHAT_SHOWN else ""
+    st.html('<div class="q-mail-box">' + (f'<div class="q-chat">{says}</div>{more}' if lines else
+                                          f'<div class="q-mail-none">{t("Write your first message below.")}</div>') + "</div>")
+    if lines and chat["seen_them"] < lines[-1]["at"]:
+        chat_seen(chat["id"], False, lines[-1]["at"])
+    st.caption(t("The school can read all messages. Please be polite."))
+    error = ss.pop("mail_error", "")
+    if off or (chat and not chat["can_write"]):
+        st.info(t("The school has switched off messages for you. Please talk to the school.") if off else t("You cannot write to this person any more."))
+    else:
+        with st.form("mail_form"):
+            st.text_area(t("Your message"), key=f"mail_text_{person['id']}", max_chars=CHAT_MAX, height=110, placeholder=t("Write here..."))
+            st.form_submit_button(t("Send"), key="cta_mail", type="primary", width="stretch", on_click=mail_send,
+                                  args=(student["id"], side, person["id"], token))
+        if error:
+            st.error(t(error))
+    if chat and now() - ss.mail_tap < CHAT_REST:
+        st.fragment(mail_watch, run_every=CHAT_LOOK)(chat["id"], max(chat["last_at"], lines[-1]["at"] if lines else 0), token)
+    elif chat:
+        st.button(t("Check for new messages"), key="mail_check", width="stretch")
+
+
+def mail_watch(chat_id, last, token):
+    """Looks for a new message every moment. The page is only drawn again when there is one, or when nobody has tapped for a long time."""
+    ss = st.session_state
+    try:
+        if now() - ss.mail_tap < CHAT_REST and (not token or parent_of(token)):
+            chat = one("SELECT last_at FROM chats WHERE id=?", chat_id)
+            if chat and chat["last_at"] <= last:
+                return
+        ss.mail_auto = True
+        st.rerun()
+    except Exception as error:  # a short problem with the database: look again in a moment
+        print("Qwizly messages:", type(error).__name__)
+
+
+def chat_page(user):
+    if user["role"] != "student" or not chat_on():
+        go("home")
+        st.rerun()
+    quiz = mail_quiz(user["id"])
+    if quiz:
+        banner(t("Messages"), t("Finish your quiz first. Then you can open your messages."), person="Teacher")
+        st.button(t("Resume quiz"), key="cta_mail_quiz", type="primary", width="stretch", on_click=play, args=(user["id"], quiz["quiz_id"]))
+        return
+    with st.container(key="mail_page"):
+        if st.session_state.get("mail_with") is None:
+            banner(t("Messages"), t("Write to your teachers or to the school office."), person="Teacher")
+        mail_box(user["id"], "student")
+
+
+def parent_chat(student, token):
+    """The messages of a parent, inside the page of the private link. Closed until the parent opens it."""
+    ss = st.session_state
+    if not chat_on() or not parent_of(token):
+        return
+    with st.container(key="mail_page"):
+        if not ss.get("mail_shown"):
+            st.button(t(":material/chat: Write to the school") + mail_count(chat_unread_them(student["id"], "parent")), key="mail_show", type="primary",
+                      width="stretch", on_click=ss.update, kwargs={"mail_shown": True, "mail_with": None})
+            return
+        st.subheader(t("Messages"), anchor=False)
+        mail_box(student["id"], "parent", token)
+        if ss.get("mail_with") is None:
+            st.button(t("Close messages"), key="mail_close", width="stretch", on_click=ss.update, kwargs={"mail_shown": False})
 
 
 # ------------------------------------------------------------------ live class quiz
@@ -9307,7 +9947,7 @@ def main():
     else:
         screens = {"home": home_page, "quizzes": quizzes_page, "play": play_page, "result": result_page,
                    "review": review_page, "practice": practice_page, "board": leaderboard_page, "profile": profile_page}
-        screens.update(notes=notes_page, note=note_page, live=live_page, daily=daily_page, rewards=rewards_page)
+        screens.update(notes=notes_page, note=note_page, live=live_page, daily=daily_page, rewards=rewards_page, chat=chat_page)
         screens.get(ss.page, home_page)(user)
         if ss.page not in ("play", "live"):
             bottom_nav(user)
