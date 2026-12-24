@@ -67,6 +67,8 @@ import streamlit as st
 TZ = ZoneInfo("Asia/Karachi")
 XP_CORRECT, XP_PERFECT, XP_STREAK = 10, 50, 20
 BADGE_ABOVE = 85          # "Top Performer" when score is above this
+XP_FOR_COIN = 4           # 1 coin for every 4 XP. Coins buy frames on the Rewards page, they never change marks or the leaderboard
+HEARTS = 3                # only in practice papers, to make them a little game. Nothing stops when they are used up
 RETAKE_EARNS_XP = False   # True lets students earn quiz XP again on every retake
 MIN_PASSWORD = 8
 EASY_WORDS = {"password", "passwort", "passcode", "pass", "student", "teacher", "admin", "school", "qwizly", "quiz", "pakistan", "qwerty", "qwertyuiop",
@@ -183,7 +185,7 @@ UR = {
     "Teacher": "استاد",
     "Pilot": "پائلٹ",
     # login
-    "Welcome Back!": "خوش آمدید!",
+    "Welcome back!": "خوش آمدید!",
     "Login to continue your learning journey": "اپنی پڑھائی جاری رکھنے کے لیے لاگ اِن کریں",
     "Create your account": "اپنا اکاؤنٹ بنائیں",
     "Join Qwizly and start earning XP": "Qwizly میں شامل ہوں اور XP کمانا شروع کریں",
@@ -237,7 +239,6 @@ UR = {
     "This password is too easy to guess. Please choose another one.": "یہ پاس ورڈ بہت آسان ہے۔ براہِ کرم کوئی اور پاس ورڈ چنیں۔",
     "A name can only have letters, numbers, spaces and the signs . ' - ( ) and comma.": "نام میں صرف حروف، ہندسے، خالی جگہ اور . ' - ( ) اور کوما ہو سکتے ہیں۔",
     "Too many codes were sent today. Please try again tomorrow or ask your admin.": "آج بہت زیادہ کوڈ بھیجے جا چکے ہیں۔ براہِ کرم کل دوبارہ کوشش کریں یا اپنے ایڈمن سے کہیں۔",
-    "Leave this quiz without a result": "رزلٹ کے بغیر کوئز چھوڑ دیں",
     "You can leave only in the first minute, before your first answer.": "آپ صرف پہلے منٹ میں، پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔",
     "You have left this paper before. This time you have to finish it.": "آپ یہ پیپر پہلے بھی چھوڑ چکے ہیں۔ اس بار آپ کو اسے مکمل کرنا ہوگا۔",
     "You left the quiz. It does not count as an attempt.": "آپ نے کوئز چھوڑ دیا۔ یہ کوشش شمار نہیں ہوگی۔",
@@ -252,10 +253,8 @@ UR = {
     "The database is not reachable. App owner: check DATABASE_URL in the secrets and the app logs.": "ایپ اس وقت ڈیٹا بیس سے رابطہ نہیں کر پا رہی۔ براہِ کرم تھوڑی دیر بعد کوشش کریں یا اسکول کو بتائیں۔",
     # home
     ":material/home: Home": ":material/home: ہوم",
-    ":material/description: Quiz": ":material/description: کوئز",
     ":material/emoji_events: Leaderboard": ":material/emoji_events: لیڈر بورڈ",
     ":material/person: Profile": ":material/person: پروفائل",
-    "Hello, {name}!": "السلام علیکم، {name}!",
     "{n} day streak": "لگاتار {n} دن",
     "Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.": "آپ کا رول نمبر **{roll}** ہے۔ اسے لکھ لیں، آپ اسی سے لاگ اِن کر سکتے ہیں۔ یہ آپ کے پروفائل میں بھی موجود ہے۔",
     "Choose your class in Profile > Edit profile, so you can see the papers of your class.": "پروفائل میں جا کر «پروفائل تبدیل کریں» کھولیں اور اپنی کلاس چنیں، تاکہ آپ کو اپنی کلاس کے پیپر نظر آئیں۔",
@@ -269,7 +268,6 @@ UR = {
     "Accuracy": "درست جوابات",
     ":material/fitness_center: Practise my mistakes": ":material/fitness_center: اپنی غلطیوں کی مشق کریں",
     ":material/menu_book: Study notes": ":material/menu_book: نوٹس",
-    "Categories": "مضامین",
     "Category": "مضمون",
     "Coming soon": "جلد آ رہے ہیں",
     "No mistakes to practise. Well done!": "مشق کے لیے کوئی غلطی نہیں ہے۔ شاباش!",
@@ -332,7 +330,6 @@ UR = {
     "Finish early": "ابھی ختم کریں",
     "All questions ({n} of {total} answered)": "تمام سوالات ({total} میں سے {n} کے جواب دیے)",
     "All questions ({n} of {total} answered, {marked} marked)": "تمام سوالات ({total} میں سے {n} کے جواب دیے، {marked} پر نشان)",
-    "Filled: answered. Dashed orange: marked for later.": "بھرا ہوا دائرہ: جواب دے دیا۔ نارنجی نقطوں والا دائرہ: بعد کے لیے نشان لگایا۔",
     "Time is over. Your quiz was submitted.": "وقت ختم ہو گیا۔ آپ کا کوئز جمع ہو گیا ہے۔",
     "Finish this quiz?": "کیا آپ یہ کوئز ختم کرنا چاہتے ہیں؟",
     "Answered": "جواب دیے",
@@ -351,10 +348,7 @@ UR = {
     "Practice: {n} of {total}": "مشق: {total} میں سے {n}",
     "{n} right": "{n} درست",
     "No timer, no marks and no XP. Just learn from your mistakes.": "یہاں نہ وقت کی پابندی ہے، نہ نمبر اور نہ XP۔ بس اپنی غلطیوں سے سیکھیں۔",
-    "Check my answer": "میرا جواب چیک کریں",
     "Correct!": "درست!",
-    "Not yet. The right answer is {answer}.": "ابھی نہیں۔ درست جواب یہ ہے: {answer}",
-    "Stop practice": "مشق ختم کریں",
     # result
     "Excellent!": "بہت خوب!",
     "Well done!": "شاباش!",
@@ -371,9 +365,6 @@ UR = {
     "Top Performer!": "بہترین کارکردگی!",
     "Correct": "درست",
     "Wrong": "غلط",
-    "Skipped": "چھوڑے گئے",
-    "Time": "وقت",
-    "To be marked": "نمبر لگنے باقی",
     "{n} correct {xp} XP": "{n} درست جواب {xp} XP",
     "perfect score {xp} XP": "پورے نمبر {xp} XP",
     "{n} day streak {xp} XP": "لگاتار {n} دن {xp} XP",
@@ -381,11 +372,10 @@ UR = {
     ":material/share: Share Score on WhatsApp": ":material/share: اپنا اسکور WhatsApp پر بھیجیں",
     ":material/print: Download result card": ":material/print: رزلٹ کارڈ ڈاؤن لوڈ کریں",
     ":material/workspace_premium: Download certificate": ":material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں",
-    "Review Answers": "جوابات دیکھیں",
+    "Review answers": "جوابات دیکھیں",
     ":material/fitness_center: Practise the questions I missed": ":material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں",
     "You can see the correct answers after the paper closes.": "درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔",
     "You can review the answers after your last attempt, or when the paper closes.": "آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔",
-    "Retake Quiz": "کوئز دوبارہ حل کریں",
     # answers
     "Learn from your mistakes.": "اپنی غلطیوں سے سیکھیں۔",
     "All questions": "تمام سوالات",
@@ -505,13 +495,8 @@ UR = {
     # daily challenge
     "Daily challenge": "آج کا چیلنج",
     "Done": "مکمل",
-    "Not done yet": "ابھی باقی ہے",
     "Done for today. You got {n} of {total} right. A new challenge starts at midnight.": "آج کا چیلنج مکمل ہو گیا۔ آپ کے {total} میں سے {n} جواب درست تھے۔ نیا چیلنج رات 12 بجے شروع ہو گا۔",
-    "{n} questions, about 3 minutes. You get {xp} XP for each right answer.": "{n} سوال، تقریباً 3 منٹ۔ ہر درست جواب پر {xp} XP ملیں گے۔",
-    "Start the challenge": "چیلنج شروع کریں",
-    "Continue the challenge": "چیلنج جاری رکھیں",
     "See the answers": "جوابات دیکھیں",
-    "Daily challenge: {n} of {total}": "آج کا چیلنج: {total} میں سے {n}",
     "Finish": "ختم کریں",
     "There is no timer. You see the right answers after you finish. You can do this once a day.": "اس میں وقت کی پابندی نہیں ہے۔ درست جوابات آپ کو چیلنج مکمل کرنے کے بعد نظر آئیں گے۔ یہ چیلنج دن میں ایک بار ہوتا ہے۔",
     "A new day has started. Here is the new challenge.": "نیا دن شروع ہو گیا ہے۔ یہ رہا نیا چیلنج۔",
@@ -570,6 +555,85 @@ UR = {
     "Leave": "باہر جائیں",
     "The live quiz is over": "لائیو کوئز ختم ہو گیا",
     "These points are only for the live quiz. They do not change your XP or your results.": "یہ پوائنٹس صرف لائیو کوئز کے ہیں۔ ان سے آپ کے XP یا رزلٹ پر کوئی فرق نہیں پڑتا۔",
+    # look of December 2026: home, quiz, results and rewards
+    "Answer questions": "سوال حل کریں",
+    "Papers of your own class": "آپ کی اپنی کلاس کے پیپر",
+    "Earn XP and coins": "XP اور سکے جیتیں",
+    "Daily streaks give a bonus": "لگاتار پڑھنے پر بونس",
+    "Unlock your career": "اپنا کیریئر کھولیں",
+    "Level up to your dream job": "لیول بڑھائیں اور خوابوں کی منزل پائیں",
+    "Built for classrooms in Pakistan": "پاکستان کے کلاس رومز کے لیے",
+    "Students: use the Roll No your school gave you": "طلبہ اسکول کا دیا ہوا رول نمبر لکھیں",
+    ":material/description: Quizzes": ":material/description: کوئز",
+    ":material/redeem: Rewards": ":material/redeem: انعامات",
+    "Rewards": "انعامات",
+    "Salam, {name}!": "السلام علیکم، {name}!",
+    "You are on a {n} day streak. You did your quiz today, well done!": "آپ لگاتار {n} دن سے پڑھ رہے ہیں۔ آج کا کوئز بھی ہو گیا، شاباش!",
+    "You are on a {n} day streak. One quiz today keeps it alive.": "آپ لگاتار {n} دن سے پڑھ رہے ہیں۔ آج ایک کوئز حل کر کے اسے جاری رکھیں۔",
+    "day": "دن",
+    "Coins": "سکے",
+    "Class rank": "کلاس میں پوزیشن",
+    "of {n} students": "کل طلبہ: {n}",
+    "Earn XP in a quiz and your place shows here.": "کوئز سے XP حاصل کریں، پھر آپ کی پوزیشن یہاں نظر آئے گی۔",
+    "{xp} XP to overtake {name}": "{name} سے آگے نکلنے کے لیے {xp} XP",
+    "You are in first place. Keep going!": "آپ پہلی پوزیشن پر ہیں۔ محنت جاری رکھیں!",
+    "Recent quizzes": "تازہ کوئز",
+    "History": "تمام رزلٹ",
+    "Top of your class": "کلاس کے بہترین طلبہ",
+    "Full board": "پورا لیڈر بورڈ",
+    "No XP earned yet. Be the first!": "ابھی کسی کے پاس XP نہیں۔ آپ پہل کریں!",
+    "Your subjects": "آپ کے مضامین",
+    "See all": "سب دیکھیں",
+    "See papers": "پیپر دیکھیں",
+    "Start": "شروع کریں",
+    "{n} questions, about 3 minutes. Closes in {h} h {m} min.": "{n} سوال، تقریباً 3 منٹ۔ {h} گھنٹے {m} منٹ باقی ہیں۔",
+    "Up to {xp} XP + {coins} coins": "{xp} XP اور {coins} سکے تک",
+    "Start now": "ابھی شروع کریں",
+    "Quit": "باہر نکلیں",
+    "{n} hearts left": "{n} دل باقی",
+    "{n} in a row": "لگاتار {n} درست",
+    "Skip question": "سوال چھوڑیں",
+    "Check answer": "جواب چیک کریں",
+    "Not yet.": "ابھی نہیں۔",
+    "The right answer is {answer}.": "درست جواب {answer} ہے۔",
+    "Please answer the question first.": "پہلے سوال کا جواب دیں۔",
+    "Dashed orange: marked for later.": "نارنجی نشان: بعد میں دیکھنے کے لیے۔",
+    "Leave this quiz?": "کیا کوئز چھوڑنا ہے؟",
+    "You can leave a practice paper at any time. Your answers are not kept.": "آپ مشقی پیپر کسی بھی وقت چھوڑ سکتے ہیں۔ آپ کے جواب محفوظ نہیں رہیں گے۔",
+    "You have not answered yet, so it does not count as an attempt. You can do this only once for each paper.": "آپ نے ابھی کوئی جواب نہیں دیا، اس لیے یہ کوشش شمار نہیں ہو گی۔ ہر پیپر میں ایسا صرف ایک بار ہو سکتا ہے۔",
+    "Finish and see my result": "مکمل کریں اور رزلٹ دیکھیں",
+    "Leave without a result": "رزلٹ کے بغیر چھوڑ دیں",
+    "Practise my mistakes": "میری غلطیوں کی مشق",
+    "Quiz complete — shabash!": "کوئز مکمل ہو گیا، شاباش!",
+    "Answer review": "جوابات کا جائزہ",
+    "New personal best!": "آپ کا نیا ریکارڈ!",
+    "{n} wrong": "{n} غلط",
+    "{n} skipped": "{n} چھوڑے گئے",
+    "Time taken": "لگا ہوا وقت",
+    "Best row of right answers": "لگاتار درست جواب",
+    "Learn from your mistakes. The red ones are worth a second look.": "اپنی غلطیوں سے سیکھیں۔ سرخ سوال دوبارہ ضرور دیکھیں۔",
+    "You answered: {answer}": "آپ کا جواب: {answer}",
+    "Correct: {answer}": "درست: {answer}",
+    "View all {n} answers": "تمام {n} جواب دیکھیں",
+    "The frame {name} is yours now.": "{name} فریم اب آپ کا ہے۔",
+    "You need {n} more coins.": "آپ کو مزید {n} سکے چاہییں۔",
+    "Quizzes give XP and coins. XP opens careers, coins buy frames for your picture.": "کوئز سے XP اور سکے ملتے ہیں۔ XP سے کیریئر کھلتے ہیں، سکوں سے تصویر کے فریم ملتے ہیں۔",
+    "Your dream career": "آپ کا خوابوں کا کیریئر",
+    "Choose who you want to be. Your classmates see this picture next to your name, if you have no photo of your own.": "چنیں کہ آپ کیا بننا چاہتے ہیں۔ اگر آپ کی اپنی تصویر نہیں ہے تو ساتھی طلبہ کو آپ کے نام کے ساتھ یہ تصویر نظر آئے گی۔",
+    "Chosen": "چن لیا",
+    "Choose": "چنیں",
+    "Locked": "بند ہے",
+    "Frames for your picture": "آپ کی تصویر کے فریم",
+    "You get 1 coin for every {xp} XP, and {coins} coins for each daily challenge.": "ہر {xp} XP پر 1 سکہ ملتا ہے، اور ہر روز کے چیلنج پر {coins} سکے۔",
+    "Take off": "اتار دیں",
+    "Use": "لگائیں",
+    "{n} coins": "{n} سکے",
+    "Sky": "آسمانی",
+    "Mint": "پودینہ",
+    "Sunset": "شام",
+    "Candy": "کینڈی",
+    "Gold": "سنہرا",
+    "Rainbow": "قوسِ قزح",
     # parents
     "For parents": "والدین کے لیے",
     "This link does not work. It may be old. Please ask the school for a new link.": "یہ لنک کام نہیں کر رہا۔ شاید یہ پرانا ہو گیا ہے۔ براہِ کرم اسکول سے نیا لنک لے لیں۔",
@@ -752,6 +816,9 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY, at BIGINT NOT NULL, user_id TEXT NOT NULL, who TEXT NOT NULL,
        action TEXT NOT NULL, target TEXT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_activity_at ON activity(at)",
+    # what a student bought with coins on the Rewards page
+    """CREATE TABLE IF NOT EXISTS purchases(user_id TEXT NOT NULL, item TEXT NOT NULL, coins INTEGER NOT NULL,
+       created_at BIGINT NOT NULL, PRIMARY KEY(user_id, item))""",
     "CREATE INDEX IF NOT EXISTS ix_questions_quiz ON questions(quiz_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_user ON results(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_results_quiz ON results(quiz_id, user_id)",
@@ -781,7 +848,9 @@ NEW_COLUMNS = {
     "bank": {"kind": "TEXT NOT NULL DEFAULT 'mcq'", "points": REAL0, "daily": "INTEGER NOT NULL DEFAULT 0"},  # daily 1: for the daily challenge
     "categories": {"classes": "TEXT NOT NULL DEFAULT ''", "students": "TEXT NOT NULL DEFAULT ''"},  # both empty: everyone
     "notices": {"image": "TEXT NOT NULL DEFAULT ''"},
-    "attempts": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
+    "profiles": {"frame": "TEXT NOT NULL DEFAULT ''", "career": "TEXT NOT NULL DEFAULT ''"},  # chosen on the Rewards page
+    # checked: numbers of the questions whose answer was checked in a practice paper, '' when the paper does not allow it
+    "attempts": {"checked": "TEXT NOT NULL DEFAULT ''", "test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
                  "flags": "TEXT NOT NULL DEFAULT '[]'", "watch": "INTEGER NOT NULL DEFAULT 0",
                  "away": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0},
     "results": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL0, "total_marks": REAL0,
@@ -1597,6 +1666,7 @@ def open_attempt(uid):
     if a:
         for k in ("questions", "answers", "flags"):
             a[k] = json.loads(a[k])
+        a["can_check"], a["checked"] = bool(a["checked"]), json.loads(a["checked"] or "[]")
     return a
 
 
@@ -1679,10 +1749,11 @@ def start_attempt(uid, quiz_id):
         if chosen and (not quiz["max_attempts"] or used < quiz["max_attempts"]):
             t = now()
             execute("""INSERT INTO attempts(id, user_id, quiz_id, quiz_title, category_id, questions, answers, negative,
-                       marks, minus, test_type, watch, pass_mark, started_at, deadline) VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,?,?)
+                       marks, minus, test_type, watch, pass_mark, checked, started_at, deadline) VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?)
                        ON CONFLICT DO NOTHING""",
                     new_id(), uid, quiz_id, quiz["title"], quiz["category_id"], json.dumps(chosen),
-                    json.dumps([None] * len(chosen)), quiz["marks"], quiz["minus"], quiz["test_type"], quiz["watch"], quiz["pass_mark"], t,
+                    json.dumps([None] * len(chosen)), quiz["marks"], quiz["minus"], quiz["test_type"], quiz["watch"], quiz["pass_mark"],
+                    "[]" if quiz["test_type"] == PRACTICE and not quiz["late_answers"] else "", t,
                     t + quiz["minutes"] * 60)
     return open_attempt(uid)
 
@@ -1690,12 +1761,27 @@ def start_attempt(uid, quiz_id):
 def save_answer(uid, attempt_id, index, choice):
     """choice None clears the answer. Typed answers are text, and empty text is no answer."""
     a = open_attempt(uid)
-    if a and a["id"] == attempt_id and now() < a["deadline"]:
+    if a and a["id"] == attempt_id and now() < a["deadline"] and index not in a["checked"]:
         if a["questions"][index].get("k") in ("blank", "short"):
             choice = str(choice or "").replace("\0", "").strip()[:ANSWER_MAX].strip() or None
         a["answers"][index] = choice
         execute("UPDATE attempts SET answers=? WHERE id=?", json.dumps(a["answers"]), attempt_id)
         st.session_state.sheet_now = a  # play_page draws it in the same run, which saves one trip to the database for each tap
+
+
+def check_answer(uid, attempt_id, index, key=""):
+    """Practice papers: show at once if the answer is right. After that it cannot be changed. `key` is the box of a typed answer."""
+    if key:
+        save_answer(uid, attempt_id, index, st.session_state.get(key, ""))
+    a = open_attempt(uid)
+    if not a or a["id"] != attempt_id or not a["can_check"] or now() >= a["deadline"] or index in a["checked"]:
+        return
+    if a["answers"][index] is None:
+        flash(t("Please answer the question first."))
+        return
+    a["checked"].append(index)
+    execute("UPDATE attempts SET checked=? WHERE id=?", json.dumps(a["checked"]), attempt_id)
+    st.session_state.sheet_now = a
 
 
 def flag_question(uid, attempt_id, index):
@@ -1831,13 +1917,19 @@ def finish_expired():
         finish_attempt(x["user_id"])
 
 
+DAILY_COINS = 20  # for finishing the daily challenge
+# coins of a student: earned minus spent. For a query on results of one user; needs the user id two times more
+COINS_SQL = (f"COALESCE(SUM(xp/{XP_FOR_COIN}),0) + {DAILY_COINS} * (SELECT COUNT(*) FROM daily_answers WHERE user_id=? AND done_at>0) - "
+             "(SELECT COALESCE(SUM(coins),0) FROM purchases WHERE user_id=?)")
+
+
 def user_stats(uid):
-    """XP of everything; the number of quizzes and the accuracy only of regular tests."""
-    r = one("SELECT COUNT(*) AS everything, COALESCE(SUM(xp),0) + (SELECT COALESCE(SUM(xp),0) FROM daily_answers WHERE user_id=?) AS xp, "
+    """XP and coins of everything; the number of quizzes and the accuracy only of regular tests."""
+    r = one(f"SELECT COUNT(*) AS everything, {COINS_SQL} AS coins, COALESCE(SUM(xp),0) + (SELECT COALESCE(SUM(xp),0) FROM daily_answers WHERE user_id=?) AS xp, "
             "COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE 1 END),0) AS taken, COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE correct END),0) AS good, "
             "COALESCE(SUM(CASE WHEN test_type=? THEN 0 ELSE correct+wrong+skipped END),0) AS total FROM results WHERE user_id=?",
-            uid, PRACTICE, PRACTICE, PRACTICE, uid)
-    return {"xp": int(r["xp"]), "taken": int(r["taken"]), "everything": r["everything"],
+            uid, uid, uid, PRACTICE, PRACTICE, PRACTICE, uid)
+    return {"xp": int(r["xp"]), "coins": max(0, int(r["coins"])), "taken": int(r["taken"]), "everything": r["everything"],
             "accuracy": round(100 * int(r["good"]) / int(r["total"])) if r["total"] else 0}
 
 
@@ -2659,12 +2751,12 @@ def drawing(svg, alt=""):
 
 
 LOGO = """<svg viewBox="0 0 100 100" width="{s}" height="{s}" role="img" aria-label="Qwizly logo">
-<defs><linearGradient id="g{s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/>
-<stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
+<defs><linearGradient id="g{s}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B3DF5"/>
+<stop offset="1" stop-color="#7C5CFF"/></linearGradient></defs>
 <rect width="100" height="100" rx="24" fill="url(#g{s})" stroke="#ffffff" stroke-opacity=".35" stroke-width="1.5"/>
 <circle cx="46" cy="45" r="25" fill="none" stroke="#fff" stroke-width="10"/>
 <path d="M64 63 L80 79" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
-<path d="M35 45 L44 54 L59 36" fill="none" stroke="#FF8A00" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="46" cy="45" r="8" fill="#FFB020"/>
 </svg>"""
 
 
@@ -2674,108 +2766,97 @@ def logo(size):
 
 TROPHY = drawing("""<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M20 10h24v16a12 12 0 0 1-24 0z" fill="#F97316"/>
 <path d="M20 14h-9c0 10 4 15 10 16M44 14h9c0 10-4 15-10 16" fill="none" stroke="#F97316" stroke-width="4" stroke-linecap="round"/>
-<path d="M32 38v9" stroke="#4F46E5" stroke-width="5"/><path d="M20 54h24" stroke="#4F46E5" stroke-width="7" stroke-linecap="round"/></svg>""")
+<path d="M32 38v9" stroke="#5B3DF5" stroke-width="5"/><path d="M20 54h24" stroke="#5B3DF5" stroke-width="7" stroke-linecap="round"/></svg>""")
 CROWN = drawing("""<svg viewBox="0 0 32 22" width="30" height="21" role="img" aria-label="First place"><path d="M2 5l7 6 7-10 7 10 7-6-3 15H5z" fill="#F97316"/></svg>""", "First place")
 
-# Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 only as a small accent (today, marked, waiting).
-# Answer options and question numbers look like the bubbles of a printed answer sheet.
+# The look follows the mockup of December 2026: violet #5B3DF5, ink #221B4B, muted #645E86, rule #E7E2FA, page #F7F5FF,
+# with amber #FFB020, teal #12B5A0, sky #38BDF8, pink #FF6FB1 as small accents. Headings: Baloo 2, text: Nunito.
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Poppins:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Baloo+2:wght@600;700;800&family=Noto+Naskh+Arabic:wght@500;700&family=Noto+Nastaliq+Urdu:wght@500&display=swap');
 :root{color-scheme:light}
-.stApp{background:#F6F7FB;color:#1B1B3A}
+.stApp{background:#F7F5FF;color:#221B4B}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea{font-family:'Nunito','Segoe UI',sans-serif}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step
- {font-family:'Poppins','Nunito',sans-serif;letter-spacing:-.01em}
-.stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#1B1B3A}
+ {font-family:'Baloo 2','Nunito',sans-serif;letter-spacing:-.01em}
+.stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#221B4B}
 .stApp h2{font-size:1.6rem;font-weight:600;padding:0}.stApp h3{font-size:1.15rem;font-weight:600;padding:.9rem 0 .55rem}
 [class*="st-key-card_"] h3{padding-top:.1rem}
 header[data-testid="stHeader"]{background:transparent}
 [data-testid="stMainBlockContainer"]{max-width:__WIDTH__px;padding:2.6rem 1rem 8rem;margin:0 auto}
 .stApp button{border-radius:8px;min-height:44px}.stApp button p{font-weight:700}
-.stApp button[kind="primary"],.stApp button[kind="primaryFormSubmit"]{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.stApp button[kind="primary"],.stApp button[kind="primaryFormSubmit"]{background:#5B3DF5;border-color:#5B3DF5;color:#fff}
 .stApp button[kind="primary"] p,.stApp button[kind="primaryFormSubmit"] p{color:#fff}
-.stApp button[kind="secondary"],.stApp button[kind="secondaryFormSubmit"]{background:#fff;border-color:#C9CBDD;color:#1B1B3A}
-.stApp button[kind="secondary"]:hover{border-color:#4F46E5;background:#F5F5FF}
-.stApp button:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
+.stApp button[kind="secondary"],.stApp button[kind="secondaryFormSubmit"]{background:#fff;border-color:#D6CFF2;color:#221B4B}
+.stApp button[kind="secondary"]:hover{border-color:#5B3DF5;background:#F8F5FF}
+.stApp button:focus-visible{outline:3px solid #B5A5FF;outline-offset:2px}
 .stApp button:disabled{opacity:.45}
-.stApp [class*="st-key-cta_"] button{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.stApp [class*="st-key-cta_"] button{background:#5B3DF5;border-color:#5B3DF5;color:#fff}
 .stApp [class*="st-key-cta_"] button p{color:#fff}
-.stApp [class*="st-key-cta_"] button:hover{background:#4338CA;border-color:#4338CA}
+.stApp [class*="st-key-cta_"] button:hover{background:#4A2BDB;border-color:#4A2BDB}
 /* Play in a list of papers is quiet. Only the next test has the strong button */
-.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button{background:#EEF0FF;border-color:#EEF0FF}
-.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button p{color:#3730A3}
-.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button:hover{background:#E0E3FF;border-color:#4F46E5}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button{background:#F0EBFF;border-color:#F0EBFF}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button p{color:#4526CC}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button:hover{background:#E4DCFF;border-color:#5B3DF5}
 [class*="st-key-opt_"] button{justify-content:flex-start;text-align:left;padding:10px 14px;min-height:54px}
 [class*="st-key-opt_"] button>div{justify-content:flex-start;width:100%}
 [class*="st-key-opt_"] button p{text-align:left;font-size:1.02rem;font-weight:600}
 [class*="st-key-opt_"] button p strong{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;
- border:2px solid #4F46E5;color:#4F46E5;font-size:.86rem;margin-right:12px;vertical-align:middle}
+ border:2px solid #5B3DF5;color:#5B3DF5;font-size:.86rem;margin-right:12px;vertical-align:middle}
 [class*="st-key-opt_"] button[kind="primary"] p strong{background:#fff;border-color:#fff}
-[class*="st-key-card_"],.stApp [data-testid="stForm"]{background:#fff;border-radius:12px;border-color:#DCDDEA}
+[class*="st-key-card_"],.stApp [data-testid="stForm"]{background:#fff;border-radius:12px;border-color:#E7E2FA}
 [class*="st-key-row_"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;gap:.6rem;align-items:center}
 [class*="st-key-row_"] [data-testid="stColumn"]{min-width:0;flex:1 1 0;width:auto}
 .st-key-row_head [data-testid="stColumn"]:first-child{flex:1 1 auto}
 .st-key-row_head [data-testid="stColumn"]:last-child{flex:0 0 auto}
-.st-key-row_nav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #DCDDEA;
+.st-key-row_nav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #E7E2FA;
  padding:6px max(10px,calc(50vw - 340px)) 8px;width:100%}
-.stApp .st-key-row_nav button{padding:4px 2px;border-color:transparent;background:transparent;color:#5B5D78}
+.stApp .st-key-row_nav button{padding:4px 2px;border-color:transparent;background:transparent;color:#645E86}
 .stApp .st-key-row_nav button p{font-size:.8rem;color:inherit;text-align:center}
-.stApp .st-key-row_nav button[kind="primary"]{color:#4F46E5;background:#EEF0FF}
+.stApp .st-key-row_nav button[kind="primary"]{color:#5B3DF5;background:#F0EBFF}
 [class*="st-key-row_lang"] [data-testid="stColumn"]:first-child{flex:1 1 auto}[class*="st-key-row_lang"] [data-testid="stColumn"]:last-child{flex:0 0 auto}
-.stApp [class*="st-key-lang_"] button{min-height:36px;padding:2px 12px;border:1px solid #C9CBDD;background:#fff;color:#3730A3}
+.stApp [class*="st-key-lang_"] button{min-height:36px;padding:2px 12px;border:1px solid #D6CFF2;background:#fff;color:#4526CC}
 .st-key-login_page [data-testid="stColumn"]{position:relative}.st-key-login_page .st-key-lang_login{position:absolute;top:1.3rem;inset-inline-end:0;width:auto;z-index:5}
 .st-key-lang_profile,.st-key-lang_parent{align-self:flex-end;width:auto}
 /* staff: a side menu on a computer, a bar at the bottom of a phone */
-.st-key-side_nav{gap:2px}.st-key-side_nav .q-top{color:#fff;padding:2px 8px 6px}.st-key-side_nav .q-top>div span{color:#C7D2FE}
-.q-group{color:#A5B4FC;font-size:.84rem;font-weight:700;padding:14px 12px 3px}
-.stApp .st-key-side_nav button{justify-content:flex-start;min-height:38px;padding:3px 12px;border:0;background:transparent;color:#E0E3FF}
+.st-key-side_nav{gap:2px}.st-key-side_nav .q-top{color:#fff;padding:2px 8px 6px}.st-key-side_nav .q-top>div span{color:#D3C8FF}
+.q-group{color:#B5A5FF;font-size:.84rem;font-weight:700;padding:14px 12px 3px}
+.stApp .st-key-side_nav button{justify-content:flex-start;min-height:38px;padding:3px 12px;border:0;background:transparent;color:#E4DCFF}
 .stApp .st-key-side_nav button>div{justify-content:flex-start}
 .stApp .st-key-side_nav button p{color:inherit;font-size:.96rem;text-align:left}
 .stApp .st-key-side_nav button:hover{background:#ffffff1a;color:#fff}
-.stApp .st-key-side_nav button[kind="primary"]{background:#fff;color:#312E81}
-.st-key-row_anav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #DCDDEA;padding:6px 8px 44px;width:100%}
-.stApp .st-key-row_anav button{padding:4px 2px;border:0;background:transparent;color:#5B5D78}
+.stApp .st-key-side_nav button[kind="primary"]{background:#fff;color:#3A20B5}
+.st-key-row_anav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #E7E2FA;padding:6px 8px 44px;width:100%}
+.stApp .st-key-row_anav button{padding:4px 2px;border:0;background:transparent;color:#645E86}
 .stApp .st-key-row_anav button p{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:.69rem;line-height:1.2;color:inherit;text-align:center;white-space:nowrap;overflow:visible}
 .stApp .st-key-row_anav button p span{font-size:1.35rem}
-.stApp .st-key-row_anav button[kind="primary"]{color:#4F46E5;background:#EEF0FF}
-.st-key-row_anav [data-testid="stHorizontalBlock"]{gap:.15rem}.st-key-more_nav{gap:2px}.st-key-more_nav button>div{justify-content:flex-start}.st-key-more_nav .q-group{color:#5B5D78}.st-key-more_nav button{justify-content:flex-start;border:0;min-height:42px;padding:4px 10px}
+.stApp .st-key-row_anav button[kind="primary"]{color:#5B3DF5;background:#F0EBFF}
+.st-key-row_anav [data-testid="stHorizontalBlock"]{gap:.15rem}.st-key-more_nav{gap:2px}.st-key-more_nav button>div{justify-content:flex-start}.st-key-more_nav .q-group{color:#645E86}.st-key-more_nav button{justify-content:flex-start;border:0;min-height:42px;padding:4px 10px}
 @media(min-width:1000px){
- .st-key-side_nav{position:fixed;left:0;top:0;bottom:0;width:228px;overflow-y:auto;background:#312E81;padding:16px 12px 20px;z-index:99;scrollbar-width:thin;scrollbar-color:#6D6ACF transparent}
+ .st-key-side_nav{position:fixed;left:0;top:0;bottom:0;width:228px;overflow-y:auto;background:#3A20B5;padding:16px 12px 20px;z-index:99;scrollbar-width:thin;scrollbar-color:#7C6BE0 transparent}
  .stApp:has(.st-key-side_nav) [data-testid="stMainBlockContainer"]{max-width:none;padding:1.6rem max(2rem,calc((100vw - 1328px)/2)) 4rem max(260px,calc(228px + (100vw - 1328px)/2))}
  .st-key-row_head,.st-key-row_anav{display:none}}
 @media(max-width:999px){.st-key-side_nav{display:none}}
-/* the answer sheet: options and questions are bubbles, like in an exam */
-.stApp [class*="st-key-opt_"] button{border-width:2px;border-color:#DCDDEA;border-radius:12px;min-height:58px}
-.stApp [class*="st-key-opt_"] button:hover{border-color:#4F46E5}
-.stApp [class*="st-key-opt_"] button[kind="primary"]{background:#EEF0FF;border-color:#4F46E5}
-.stApp [class*="st-key-opt_"] button[kind="primary"] p{color:#1B1B3A;font-weight:700}
-.stApp [class*="st-key-opt_"] button[kind="primary"] p strong{background:#4F46E5;border-color:#4F46E5;color:#fff}
-.q-sheet{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
-.q-sheet i{width:26px;height:26px;border-radius:50%;border:2px solid #B9BCE8;background:#fff;color:#5B5D78;display:grid;place-items:center;
- font-style:normal;font-weight:700;font-size:.72rem;line-height:1;font-variant-numeric:tabular-nums}
-.q-sheet .q-on{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-sheet .q-flag{border-color:#F97316;border-style:dashed}
-.q-sheet .q-now{outline:3px solid #F97316;outline-offset:1px}
 /* one colour for each subject */
 .q-c0{--tint:#D3DAFF}.q-c1{--tint:#BFE7FD}.q-c2{--tint:#FFDDB8}.q-c3{--tint:#C4F3D5}.q-c4{--tint:#E3DBFF}.q-c5{--tint:#FFD6E4}
 .stApp .q-tile[class*="q-c"]{background:var(--tint);border-radius:12px}.q-head:has(>.q-tile){align-items:flex-start}
 [class*="st-key-tile_"] .q-tile{width:56px;height:56px;margin:0 auto;display:grid;place-items:center}
 /* dashboard */
-.q-task{display:flex;gap:12px;align-items:flex-start}.q-task>span{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #F97316;margin-top:7px}
+.q-task{display:flex;gap:12px;align-items:flex-start}.q-task>span{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #FFB020;margin-top:7px}
 .q-task .q-meta{overflow-wrap:anywhere}
 [class*="st-key-row_task"] [data-testid="stColumn"]:first-child,[class*="st-key-row_open"] [data-testid="stColumn"]:first-child{flex:1 1 auto}
 [class*="st-key-row_task"] [data-testid="stColumn"]:last-child,[class*="st-key-row_open"] [data-testid="stColumn"]:last-child{flex:0 0 136px}
-[class*="st-key-row_task"]+*,[class*="st-key-row_open"]+*{border-top:1px solid #E3E5F0}
+[class*="st-key-row_task"]+*,[class*="st-key-row_open"]+*{border-top:1px solid #EBE7F9}
 /* student home: the days of the week are filled in like the bubbles of an answer sheet */
-.q-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;background:#312E81;border-radius:14px;overflow:hidden;color:#fff}
+.q-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;background:#3A20B5;border-radius:14px;overflow:hidden;color:#fff}
 .q-hero>div:first-child{padding:20px 0 20px 22px;min-width:0;flex:1}.stApp .q-hero h2{color:#fff;margin:0}
-.q-hero .q-line{font-weight:600;font-size:.9rem;margin:12px 0 5px;color:#D5D7F7}.q-hero .q-line b{color:#fff}.q-hero .q-bar{background:#ffffff33}.q-hero .q-bar i{background:#F97316}
+.q-hero .q-line{font-weight:600;font-size:.9rem;margin:12px 0 5px;color:#DDD6FF}.q-hero .q-line b{color:#fff}.q-hero .q-bar{background:#ffffff33}.q-hero .q-bar i{background:#FFB020}
 .q-week{display:flex;gap:7px;margin:16px 0 8px}
-.q-week span{width:32px;height:32px;border-radius:50%;border:2px solid #8E8BDB;display:grid;place-items:center;font-weight:700;font-size:.85rem;color:#C7D2FE}
-.q-week .q-on{background:#fff;border-color:#fff;color:#312E81}.q-week .q-now{border-color:#F97316;box-shadow:0 0 0 2px #F9731666}
-.q-hero small{font-size:.88rem;color:#D5D7F7}
+.q-week span{width:32px;height:32px;border-radius:50%;border:2px solid #9D8BF5;display:grid;place-items:center;font-weight:700;font-size:.85rem;color:#D3C8FF}
+.q-week .q-on{background:#fff;border-color:#fff;color:#3A20B5}.q-week .q-now{border-color:#FFB020;box-shadow:0 0 0 2px #FFB02066}
+.q-hero small{font-size:.88rem;color:#DDD6FF}
 .q-hero .q-crew{align-self:flex-end}.q-hero .q-crew figure{width:104px}.q-hero .q-crew figure:nth-child(n+3){display:none}.q-hero .q-crew.q-one figure{width:210px}
-[class*="st-key-card_next_"]{border:2px solid #4F46E5}
-.st-key-tabs_short button p{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.88rem;line-height:1.25;padding:5px 0}.st-key-tabs_short button p span{font-size:1.5rem;color:#4F46E5}
+[class*="st-key-card_next_"]{border:2px solid #5B3DF5}
+.st-key-tabs_short button p{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.88rem;line-height:1.25;padding:5px 0}.st-key-tabs_short button p span{font-size:1.5rem;color:#5B3DF5}
 .stApp .st-key-tabs_short [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));align-items:stretch}
 .stApp .st-key-tabs_short :is(button,[data-testid="stColumn"]>*,.stButton,.stElementContainer){height:100%}.stApp .st-key-tabs_short button,.stApp .st-key-tabs_short button p{white-space:normal;text-align:center}.stApp .st-key-tabs_short button{padding:4px 6px}
 .st-key-profile_view [role="radiogroup"]{gap:6px!important}.stApp .st-key-profile_view [role="radiogroup"] label{padding:7px 9px}
@@ -2793,121 +2874,121 @@ header[data-testid="stHeader"]{background:transparent}
 [class*="st-key-tabs_"] [data-testid="stColumn"],[class*="st-key-nums_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
 [class*="st-key-nums_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.7rem;padding:4px;
  grid-template-columns:repeat(auto-fill,minmax(42px,1fr));justify-items:center}
-.stApp [class*="st-key-nums_"] button{padding:0;width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;border-width:2px;border-color:#4F46E5}
+.stApp [class*="st-key-nums_"] button{padding:0;width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;border-width:2px;border-color:#5B3DF5}
 .q-page{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 24px;flex-wrap:wrap;margin-top:6px}
-.q-page h2{margin:0}.q-page p{margin:4px 0 0;color:#5B5D78}.q-page .q-ur{color:#5B5D78;font-size:1.05rem}
-.q-poster{background:#312E81;border-radius:12px;padding:32px 28px 28px;color:#fff}
-.stApp .q-poster h1{color:#fff;font-size:2rem;font-weight:600;line-height:1.2;margin:0;padding:0}.stApp .q-poster p{color:#D5D7F7;margin:8px 0 22px}
+.q-page h2{margin:0}.q-page p{margin:4px 0 0;color:#645E86}.q-page .q-ur{color:#645E86;font-size:1.05rem}
+.q-poster{background:#3A20B5;border-radius:12px;padding:32px 28px 28px;color:#fff}
+.stApp .q-poster h1{color:#fff;font-size:2rem;font-weight:600;line-height:1.2;margin:0;padding:0}.stApp .q-poster p{color:#DDD6FF;margin:8px 0 22px}
 .q-people{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.q-people figure,.q-crew figure{margin:0;overflow:hidden}
 .q-people img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px}
 .q-people figcaption{text-align:center;font-weight:700;font-size:.9rem;padding-top:6px}
-.q-people img{background:#E4E7FF}.q-two-up{grid-template-columns:repeat(2,1fr)}
+.q-people img{background:#EAE5FF}.q-two-up{grid-template-columns:repeat(2,1fr)}
 .q-small{grid-template-columns:repeat(6,1fr)}.q-small.q-one{grid-template-columns:minmax(0,360px)}
 .q-people.q-one:not(.q-small){grid-template-columns:1fr}
 .q-people.q-one img{aspect-ratio:auto;height:auto;max-height:520px;object-position:50% 0;background:none}
-.q-banner{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:#E4E7FF;border-radius:12px;overflow:hidden;min-height:112px}
-.q-banner>div:first-child{padding:18px 0 18px 20px;align-self:center;min-width:0}.q-banner h2{margin:0}.q-banner p{margin:4px 0 0;color:#44465E}
+.q-banner{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:#EAE5FF;border-radius:12px;overflow:hidden;min-height:112px}
+.q-banner>div:first-child{padding:18px 0 18px 20px;align-self:center;min-width:0}.q-banner h2{margin:0}.q-banner p{margin:4px 0 0;color:#4B4570}
 .q-banner .q-tag{margin:8px 0 0}.q-crew{display:flex;align-self:stretch;flex:none}.q-crew figcaption{display:none}
 .q-crew figure{width:86px}.q-crew.q-one figure{width:210px}.q-crew.q-one img{object-position:50% 0}.q-crew img{display:block;width:100%;height:100%;min-height:112px;max-height:150px;object-fit:cover}
 @media(max-width:640px){.q-poster{padding:18px 16px 16px}.stApp .q-poster h1{font-size:1.3rem}.stApp .q-poster p{margin:4px 0 12px;font-size:.9rem}
  .q-poster .q-people{grid-template-columns:repeat(6,1fr);gap:5px}.q-poster .q-people figcaption{display:none}.q-poster .q-people img{border-radius:5px}
  .q-poster .q-people.q-one{grid-template-columns:1fr}.q-poster .q-people.q-one img{max-height:190px}
  .q-crew figure{width:64px}.q-crew.q-one figure{width:130px}.q-crew figure:nth-child(3){display:none}}
-.q-top{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:600;color:#1B1B3A;min-width:0}
-.q-top>div span{font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:700;color:#4F46E5;margin-left:8px}
-.q-school{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#5B5D78;font-size:.95rem;overflow-wrap:anywhere}
-.q-school img{height:30px;max-width:64px;object-fit:contain}.q-top .q-school{border-left:1px solid #DCDDEA;padding-left:12px;font-size:.88rem}
-.q-stats,.q-kpis{display:grid;background:#fff;border:1px solid #DCDDEA;border-radius:12px;overflow:hidden;gap:1px}
+.q-top{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:600;color:#221B4B;min-width:0}
+.q-top>div span{font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:700;color:#5B3DF5;margin-left:8px}
+.q-school{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#645E86;font-size:.95rem;overflow-wrap:anywhere}
+.q-school img{height:30px;max-width:64px;object-fit:contain}.q-top .q-school{border-left:1px solid #E7E2FA;padding-left:12px;font-size:.88rem}
+.q-stats,.q-kpis{display:grid;background:#fff;border:1px solid #E7E2FA;border-radius:12px;overflow:hidden;gap:1px}
 .q-stats{grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}.q-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.q-stat{padding:12px 6px;text-align:center;box-shadow:0 0 0 1px #DCDDEA}
-.q-stat b{display:block;font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums}.q-stat span{font-size:.8rem;color:#5B5D78}
-.q-kpis>div{padding:16px 20px;box-shadow:0 0 0 1px #DCDDEA}
-.q-kpis span{color:#5B5D78;font-size:.9rem}.q-kpis b{display:block;font-size:1.75rem;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.q-stat{padding:12px 6px;text-align:center;box-shadow:0 0 0 1px #E7E2FA}
+.q-stat b{display:block;font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums}.q-stat span{font-size:.8rem;color:#645E86}
+.q-kpis>div{padding:16px 20px;box-shadow:0 0 0 1px #E7E2FA}
+.q-kpis span{color:#645E86;font-size:.9rem}.q-kpis b{display:block;font-size:1.75rem;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
 .q-tile{text-align:center;font-size:1.7rem;line-height:1.4}.q-tile img{width:40px;height:40px;object-fit:contain}
-.q-name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}.q-meta{color:#5B5D78;font-size:.9rem}
+.q-name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}.q-meta{color:#645E86;font-size:.9rem}
 .q-facts{display:inline-flex;flex-wrap:wrap;gap:2px 16px}.q-mid .q-facts{justify-content:center}
 .q-tag{display:inline-block;border-radius:6px;padding:1px 8px;font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:700;margin-left:8px;
  letter-spacing:0;vertical-align:middle}
 .q-Easy,.q-A{background:#DCFCE7;color:#166534}.q-Medium{background:#FFEDD5;color:#9A3412}.q-Hard,.q-D,.q-F{background:#FEE2E2;color:#991B1B}
-.q-B,.q-C{background:#E0E7FF;color:#3730A3}.q-off{background:#E8E9F1;color:#44465E}
-.q-bar{height:6px;background:#E3E5F0;border-radius:3px;overflow:hidden}.q-bar i{display:block;height:100%;background:#4F46E5}
+.q-B,.q-C{background:#EBE5FF;color:#4526CC}.q-off{background:#EEEAF9;color:#4B4570}
+.q-bar{height:6px;background:#EBE7F9;border-radius:3px;overflow:hidden}.q-bar i{display:block;height:100%;background:#5B3DF5}
 .q-line{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:4px}
 .q-time{font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}.q-low{color:#B91C1C}
-.q-ask{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:20px;font-size:1.15rem;
+.q-ask{background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:20px;font-size:1.15rem;
  font-weight:700;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .q-ring{width:140px;height:140px;border-radius:50%;margin:14px auto;display:grid;place-items:center}
-.q-ring div{width:116px;height:116px;border-radius:50%;background:#F6F7FB;display:grid;place-items:center;font-size:1.7rem;font-weight:600}
+.q-ring div{width:116px;height:116px;border-radius:50%;background:#F7F5FF;display:grid;place-items:center;font-size:1.7rem;font-weight:600}
 .q-mid{text-align:center}.q-big{font-size:1.55rem;font-weight:600;margin-top:6px}
 .q-badge{display:inline-block;background:#FFEDD5;color:#9A3412;border-radius:6px;padding:5px 14px;font-weight:700;margin-top:8px}
-.q-rev{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:16px;margin-bottom:10px;overflow-wrap:anywhere}
-.q-opt{border-radius:6px;padding:7px 12px;margin-top:6px;border:1px solid #E3E5F0}
+.q-rev{background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:16px;margin-bottom:10px;overflow-wrap:anywhere}
+.q-opt{border-radius:6px;padding:7px 12px;margin-top:6px;border:1px solid #EBE7F9}
 .q-good{background:#DCFCE7;border-color:#22C55E;color:#14532D}.q-bad{background:#FEE2E2;border-color:#EF4444;color:#7F1D1D}
-.q-pod{display:flex;align-items:flex-end;gap:4px;justify-content:center;border-bottom:2px solid #4F46E5}
+.q-pod{display:flex;align-items:flex-end;gap:4px;justify-content:center;border-bottom:2px solid #5B3DF5}
 .q-pod>div{flex:1;max-width:180px;text-align:center;font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
 .q-crown{height:24px}.q-step{border-radius:6px 6px 0 0;display:grid;place-items:center;font-size:1.4rem;font-weight:600;margin-top:8px}
-.q-av{width:40px;height:40px;border-radius:50%;background:#E0E7FF;color:#3730A3;display:inline-grid;place-items:center;font-weight:700;flex:none}
+.q-av{width:40px;height:40px;border-radius:50%;background:#EBE5FF;color:#4526CC;display:inline-grid;place-items:center;font-weight:700;flex:none}
 .q-av{overflow:hidden}.q-av img{width:100%;height:100%;object-fit:cover}.q-av-pod{width:58px;height:58px;font-size:1.1rem}
 .q-av-big{width:104px;height:104px;font-size:2rem}
-.q-status{font-size:.88rem;font-weight:400;color:#3730A3;overflow-wrap:anywhere;unicode-bidi:plaintext}.q-me .q-status{color:#fff}
-.q-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #DCDDEA;margin-top:-1px;padding:10px 14px}
+.q-status{font-size:.88rem;font-weight:400;color:#4526CC;overflow-wrap:anywhere;unicode-bidi:plaintext}.q-me .q-status{color:#fff}
+.q-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #E7E2FA;margin-top:-1px;padding:10px 14px}
 .q-row:first-child{border-radius:12px 12px 0 0}.q-row:last-child{border-radius:0 0 12px 12px}.q-row:only-child{border-radius:12px}
 .q-row>div:nth-child(3){flex:1;min-width:0;overflow-wrap:anywhere}
-.q-me{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-me .q-meta{color:#E0E7FF}
+.q-me{background:#5B3DF5;border-color:#5B3DF5;color:#fff}.q-me .q-meta{color:#EBE5FF}
 .q-head{display:flex;gap:14px;align-items:center}.q-head>div:last-child{min-width:0}
-.q-head .q-tile{background:#F1F2FA;border-radius:8px;width:52px;height:52px;display:grid;place-items:center;flex:none}
+.q-head .q-tile{background:#F4F1FF;border-radius:8px;width:52px;height:52px;display:grid;place-items:center;flex:none}
 .q-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 10px}
 .q-ur{font-family:'Noto Naskh Arabic','Noto Nastaliq Urdu',serif;direction:rtl;unicode-bidi:isolate;display:inline-block}
 .q-ask,.q-rev .q-name,.q-opt{unicode-bidi:plaintext}
-.q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#4F46E5,#7C3AED);color:#fff;
+.q-splash{position:fixed;inset:0;z-index:999999;background:linear-gradient(145deg,#5B3DF5,#7C5CFF);color:#fff;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;
  animation:qout .4s ease 2.2s forwards}
 .q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
 .q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
 .q-parade.q-one figure{width:min(92%,760px)}.q-parade.q-one img{aspect-ratio:auto;height:34vh;object-position:50% 0;border-radius:12px 12px 0 0}
-.q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
+.q-splash b{font-family:'Baloo 2',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
-.q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
+.q-load i{display:block;height:100%;background:#FFB020;animation:qload 2.1s ease forwards}
 @keyframes qload{from{width:0}to{width:100%}}@keyframes qout{to{opacity:0;visibility:hidden}}
 /* choices look like tabs you can press, not like small dots */
 [data-testid="stRadio"] [role="radiogroup"]{gap:8px;flex-wrap:wrap}
-[data-testid="stRadio"] [role="radiogroup"] label{margin:0;padding:7px 14px;border:1px solid #C9CBDD;border-radius:8px;background:#fff;cursor:pointer}
+[data-testid="stRadio"] [role="radiogroup"] label{margin:0;padding:7px 14px;border:1px solid #D6CFF2;border-radius:8px;background:#fff;cursor:pointer}
 [data-testid="stRadio"] [role="radiogroup"] label>div:first-child:not(:only-child),
 [data-testid="stRadio"] [role="radiogroup"] label div:has(+[data-testid="stMarkdownContainer"]){display:none}
-[data-testid="stRadio"] [role="radiogroup"] label p{font-weight:700;font-size:.92rem;color:#44465E}
-[data-testid="stRadio"] [role="radiogroup"] label:hover{border-color:#4F46E5}
-[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked){background:#EEF0FF;border-color:#4F46E5}
-[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p{color:#3730A3}
-[data-testid="stRadio"] [role="radiogroup"] label:has(input:focus-visible){outline:3px solid #A5B4FC;outline-offset:2px}
+[data-testid="stRadio"] [role="radiogroup"] label p{font-weight:700;font-size:.92rem;color:#4B4570}
+[data-testid="stRadio"] [role="radiogroup"] label:hover{border-color:#5B3DF5}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked){background:#F0EBFF;border-color:#5B3DF5}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p{color:#4526CC}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:focus-visible){outline:3px solid #B5A5FF;outline-offset:2px}
 .stApp [class*="st-key-card_"] [data-testid="stForm"],[data-testid="stExpander"] [data-testid="stForm"]{border:0;padding:4px 0 0;background:transparent}
 .stApp [data-testid="stTooltipIcon"] button,.stApp [data-testid="stTooltipHoverTarget"] button{min-height:0}
-[data-testid="stExpander"] details{overflow:hidden;background:#fff;border-color:#DCDDEA;border-radius:12px}
+[data-testid="stExpander"] details{overflow:hidden;background:#fff;border-color:#E7E2FA;border-radius:12px}
 /* a category is one card; the button covers all of it */
-[class*="st-key-tile_"]{position:relative;background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:14px 6px 8px;gap:2px;height:100%}
-[class*="st-key-tile_"]:hover{border-color:#4F46E5}
+[class*="st-key-tile_"]{position:relative;background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:14px 6px 8px;gap:2px;height:100%}
+[class*="st-key-tile_"]:hover{border-color:#5B3DF5}
 [class*="st-key-tile_"] div{position:static!important}
 .stApp [class*="st-key-tile_"] button{border:0;background:transparent;position:static;min-height:40px;padding:2px}
 [class*="st-key-tile_"] button::after{content:"";position:absolute;inset:0;border-radius:12px}
 [class*="st-key-tile_"] button p{white-space:normal;line-height:1.25;font-size:.92rem;text-align:center}
 [class*="st-key-row_cats"] [data-testid="stHorizontalBlock"]{align-items:stretch}
 [class*="st-key-row_cats"] [data-testid="stColumn"]>div{height:100%}
-.st-key-row_tools button p{font-size:.88rem;color:#5B5D78}
+.st-key-row_tools button p{font-size:.88rem;color:#645E86}
 .stElementContainer:has(>.st-key-away_tick),.st-key-away_tick{display:none!important}
 /* pop-up windows live outside .stApp */
-[data-testid="stDialog"] :is(p,li,label,button,h2){font-family:'Nunito','Segoe UI',sans-serif;color:#1B1B3A}
-[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Poppins','Nunito',sans-serif;font-weight:600}
+[data-testid="stDialog"] :is(p,li,label,button,h2){font-family:'Nunito','Segoe UI',sans-serif;color:#221B4B}
+[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Baloo 2','Nunito',sans-serif;font-weight:600}
 [data-testid="stDialog"] [class*="st-key-"] button{border-radius:8px;min-height:44px}[data-testid="stDialog"] button p{font-weight:700}
-[data-testid="stDialog"] [class*="st-key-cta_"] button{background:#4F46E5;border-color:#4F46E5}[data-testid="stDialog"] [class*="st-key-cta_"] button p{color:#fff}
-[data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#4338CA;border-color:#4338CA}
+[data-testid="stDialog"] [class*="st-key-cta_"] button{background:#5B3DF5;border-color:#5B3DF5}[data-testid="stDialog"] [class*="st-key-cta_"] button p{color:#fff}
+[data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#4A2BDB;border-color:#4A2BDB}
 .q-pic{display:block;max-width:100%;max-height:340px;margin:12px 0 4px;border-radius:8px}
-.q-empty{border:1px dashed #C9CBDD;border-radius:12px;padding:26px 16px;text-align:center;color:#5B5D78;font-weight:600}
-.q-note{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:14px 16px;margin-bottom:8px;unicode-bidi:plaintext}
+.q-empty{border:1px dashed #D6CFF2;border-radius:12px;padding:26px 16px;text-align:center;color:#645E86;font-weight:600}
+.q-note{background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:14px 16px;margin-bottom:8px;unicode-bidi:plaintext}
 .q-typed{white-space:pre-wrap;overflow-wrap:anywhere}
 .q-body{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;margin:2px 0}
-.q-panel{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:16px 16px 6px}
+.q-panel{background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:16px 16px 6px}
 /* attendance: one line for each student, the name on the left and the choices on the right */
 [class*="st-key-att_list"]{gap:0}
 [class*="st-key-att_list"] [data-testid="stRadio"]{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;
- width:100%;padding:5px 0;border-bottom:1px solid #E3E5F0}
+ width:100%;padding:5px 0;border-bottom:1px solid #EBE7F9}
 [class*="st-key-att_list"] [data-testid="stWidgetLabel"]{margin:0;min-width:0;flex:1 1 auto;min-height:0}
 [class*="st-key-att_list"] [data-testid="stWidgetLabel"] p{font-weight:700;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}
 [class*="st-key-att_list"] [role="radiogroup"]{flex:none;flex-wrap:nowrap;gap:4px}
@@ -2915,26 +2996,191 @@ header[data-testid="stHeader"]{background:transparent}
 [class*="st-key-att_list"] [role="radiogroup"] label div{gap:0}
 [class*="st-key-att_list"] [role="radiogroup"] label:has(input[value="0"]:checked){background:#DCFCE7;border-color:#22C55E}
 [class*="st-key-att_list"] [role="radiogroup"] label:has(input[value="1"]:checked){background:#FEE2E2;border-color:#EF4444}
-[class*="st-key-att_list"] [role="radiogroup"] label:has(input[value="2"]:checked){background:#FFEDD5;border-color:#F97316}
-[class*="st-key-att_list"] [role="radiogroup"] label:has(input:checked) p{color:#1B1B3A}
+[class*="st-key-att_list"] [role="radiogroup"] label:has(input[value="2"]:checked){background:#FFEDD5;border-color:#FFB020}
+[class*="st-key-att_list"] [role="radiogroup"] label:has(input:checked) p{color:#221B4B}
 .q-badges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.q-badges>div{background:#fff;border:1px solid #DCDDEA;border-radius:12px;padding:12px 6px;text-align:center}
+.q-badges>div{background:#fff;border:1px solid #E7E2FA;border-radius:12px;padding:12px 6px;text-align:center}
 .q-badges span{display:block;font-size:1.7rem;line-height:1.3}.q-badges b{display:block;font-size:.88rem}
-.q-badges small{display:block;color:#5B5D78;font-size:.78rem;line-height:1.3}
-.q-badges .q-locked{background:transparent}.q-badges .q-locked span{filter:grayscale(1);opacity:.4}.q-badges .q-locked b{color:#5B5D78}
-@media(min-width:900px){.st-key-row_nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid #DCDDEA;padding:7px calc(50vw - 340px)}
+.q-badges small{display:block;color:#645E86;font-size:.78rem;line-height:1.3}
+.q-badges .q-locked{background:transparent}.q-badges .q-locked span{filter:grayscale(1);opacity:.4}.q-badges .q-locked b{color:#645E86}
+@media(min-width:900px){.st-key-row_nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid #E7E2FA;padding:7px calc(50vw - 340px)}
  .stApp:has(.st-key-row_nav) [data-testid="stMainBlockContainer"]{padding-top:5.4rem;padding-bottom:4rem}
  .stApp:has(.st-key-row_nav) header[data-testid="stHeader"],.stApp:has(.st-key-row_nav) header[data-testid="stHeader"] *{pointer-events:none}
  .stApp:has(.st-key-row_nav) header[data-testid="stHeader"] :is(button,a){pointer-events:auto}}
 @media(max-width:640px){.q-badges{grid-template-columns:repeat(2,1fr)}
  .st-key-row_nav button p{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.2}
  .stApp .st-key-row_nav button p span{font-size:1.35rem}}
+/* ------------ the look of the mockup: soft cards, round buttons with an edge, a top bar with XP, streak and coins */
+.stApp{background:radial-gradient(900px 420px at 0 0,#ECE6FF 0,#ECE6FF00 100%),radial-gradient(800px 420px at 100% 100%,#FDEFFA 0,#FDEFFA00 100%),#F7F5FF;background-attachment:fixed}
+.stApp h2{font-weight:800;font-size:1.9rem;line-height:1.25}.stApp h3{font-weight:700;font-size:1.3rem;line-height:1.3}
+.q-ico{font-family:'Material Symbols Rounded';font-weight:400;font-style:normal;font-size:1.25em;line-height:1;display:inline-block;width:1em;overflow:hidden;white-space:nowrap;
+ direction:ltr;vertical-align:-.2em;letter-spacing:normal;text-transform:none;font-feature-settings:'liga';-webkit-font-smoothing:antialiased}.q-ico::before{content:attr(data-i)}
+.q-ico:is([data-i=star],[data-i=favorite],[data-i=bolt],[data-i=paid])::before{content:"";display:inline-block;width:1em;height:1em;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+.q-ico[data-i=star]::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.6l2.9%206%206.5.9-4.7%204.6%201.1%206.5L12%2017.5l-5.8%203.1%201.1-6.5L2.6%209.5l6.5-.9z%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}.q-ico[data-i=favorite]::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2021C5%2015.4%202%2012.200%202%208.300%202%205.300%204.300%203%207.200%203c1.900%200%203.700%201%204.800%202.600C13.100%204%2014.900%203%2016.800%203%2019.700%203%2022%205.300%2022%208.300c0%203.900-3%207.100-10%2012.700z%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}.q-ico[data-i=bolt]::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M13.500%201.500L4%2014h6.500L9%2022.500%2020%209.500h-7z%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}.q-ico[data-i=paid]::before{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202a10%2010%200%201%200%200%2020%2010%2010%200%200%200%200-20zm0%204a6%206%200%201%201%200%2012%206%206%200%200%201%200-12zm0%202.200a3.800%203.800%200%201%200%200%207.600%203.800%203.800%200%200%200%200-7.600z%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
+.stApp button,[data-testid="stDialog"] [class*="st-key-"] button{border-radius:14px}
+.stApp :is(button[kind="primary"],button[kind="primaryFormSubmit"]),[data-testid="stDialog"] [class*="st-key-cta_"] button{border:0;box-shadow:0 4px 0 #3F23C6;transition:transform .08s,box-shadow .08s}
+.stApp :is(button[kind="primary"],button[kind="primaryFormSubmit"]):active,[data-testid="stDialog"] [class*="st-key-cta_"] button:active{transform:translateY(3px);box-shadow:0 1px 0 #3F23C6}
+.stApp :is(button[kind="primary"],button[kind="primaryFormSubmit"]):hover{background:#4F31E8}
+.stApp :is([data-testid="stTextInputRootElement"],[data-testid="stSelectbox"] [data-baseweb="select"]>div){border-radius:14px}.stApp button[kind="secondary"]{border-width:1.5px}.stApp :not(.st-key-side_nav,.st-key-more_nav,.st-key-row_anav)>.stElementContainer:not([class*="nav_"]) button[kind="tertiary"] p{color:#5B3DF5}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button{border:0;box-shadow:0 4px 0 #D9CFFF}
+.stApp :is([class*="st-key-cta_home_"],[class*="st-key-cta_list_"],[class*="st-key-cta_find_"],[class*="st-key-cta_soon_"]) button[kind="primary"]:hover{background:#E4DCFF}
+.stApp [data-baseweb="input"],.stApp [data-baseweb="select"]>div,.stApp [data-baseweb="textarea"]{border-radius:14px}
+[class*="st-key-card_"],.stApp [data-testid="stForm"],.q-note,.q-rev,.q-panel,.q-stats,.q-kpis,[data-testid="stExpander"] details{border-radius:20px;border-color:#ECE7FC;box-shadow:0 14px 30px -22px #4C35BE66}
+.stApp .stElementContainer .q-tile{border-radius:14px}.q-tile .q-ico{font-size:1.75rem;vertical-align:middle}
+.q-c0{--tint:#EBE5FF;--deep:#6D4CFF}.q-c1{--tint:#D9F5F1;--deep:#0E9F8E}.q-c2{--tint:#DFF3FE;--deep:#1C9FE0}.q-c3{--tint:#FFF1D6;--deep:#E08A00}.q-c4{--tint:#E3F9EA;--deep:#1FA552}.q-c5{--tint:#FFE6F2;--deep:#E0488F}
+.q-tile[class*="q-c"]{color:var(--deep)}
+.q-tag{border-radius:99px;padding:2px 10px}.q-Easy,.q-A{background:#DDF8E6}.q-Medium{background:#FFF1D6;color:#8A5200}.q-Hard,.q-D,.q-F{background:#FFE5E5}.q-B,.q-C{background:#EBE5FF}
+.q-bar{height:9px;border-radius:9px}.q-bar i{border-radius:9px;background:linear-gradient(90deg,#7C5CFF,#4A2BDB)}
+.q-banner{border-radius:20px}.q-hero{border-radius:22px;background:linear-gradient(115deg,#4326C9,#5B3DF5 60%,#7C5CFF)}
+.q-me{background:#EBE5FF;border-color:#B5A5FF;color:#221B4B}.q-me .q-meta{color:#4B4570}.q-me .q-status{color:#4526CC}
+.q-row:first-child{border-radius:20px 20px 0 0}.q-row:last-child{border-radius:0 0 20px 20px}.q-row:only-child{border-radius:20px}
+.q-av{border-radius:32%;font-weight:800}.q-av img{object-position:50% 38%}.q-fr{border:3px solid transparent;box-sizing:border-box}.q-av-pod.q-fr{border-width:4px}.q-av-big.q-fr{border-width:6px}.q-fr img{border-radius:26%}
+.q-fr-sky{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,linear-gradient(135deg,#7DD3FC,#0EA5E9) border-box}
+.q-fr-mint{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,linear-gradient(135deg,#86EFAC,#0E9F8E) border-box}
+.q-fr-sunset{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,linear-gradient(135deg,#FFB020,#FF5A5F) border-box}
+.q-fr-candy{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,linear-gradient(135deg,#FF6FB1,#7C5CFF) border-box}
+.q-fr-gold{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,linear-gradient(135deg,#FFE08A,#C98500,#FFE9A8,#B87300) border-box}
+.q-fr-rainbow{background:linear-gradient(#EBE5FF,#EBE5FF) padding-box,conic-gradient(#FF5A5F,#FFB020,#2DC56D,#38BDF8,#7C5CFF,#FF6FB1,#FF5A5F) border-box}
+.stApp :is(.st-key-side_nav,.st-key-row_anav) button[kind="primary"]{box-shadow:none;transform:none}.stApp .st-key-side_nav button[kind="primary"]:hover{background:#fff;color:#3A20B5}.stApp .st-key-row_anav button[kind="primary"]:hover{background:#EBE5FF}
+/* small round labels */
+.q-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.q-chips>span,.q-pill{display:inline-flex;align-items:center;gap:6px;background:#fff;border:2px solid #ECE7FC;border-radius:99px;padding:5px 14px;font-weight:600;font-size:.88rem;color:#645E86;white-space:nowrap}
+.q-chips b{color:#221B4B;font-weight:800;font-size:1rem}.q-chips em{font-style:normal}.q-chips .q-ico{color:#FFB020;font-variation-settings:'FILL' 1}
+.q-chips .q-pink{background:#FFF1F7;border-color:#FFD3E6}.q-pink .q-ico{color:#FF6FB1!important}.q-clock .q-ico{color:#5B3DF5!important;font-variation-settings:'FILL' 0}
+.q-chips .q-time{font-size:1.15rem}.q-chips .q-time.q-low{color:#C62828}
+.q-hearts i{font-style:normal}.q-hearts .q-ico{color:#FF5A5F!important;font-size:1.4em}.q-hearts .q-gone .q-ico{color:#E4DEF8!important}
+.stApp .q-nast{font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',serif;color:#645E86;font-size:1.05rem;line-height:2.3;text-align:center;direction:rtl}
+/* top bar and bottom bar */
+.q-top em{font-style:normal;color:#5B3DF5}.q-top>div small{display:block;font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:600;line-height:1.1;opacity:.85}
+.st-key-row_nav [data-testid="stColumn"]:first-child,.st-key-row_nav [data-testid="stColumn"]:last-child :is(.q-chips,.q-av){display:none}
+.st-key-row_nav [data-testid="stHorizontalBlock"]{gap:.15rem}.st-key-row_nav [data-testid="stColumn"]>div{gap:0}
+.q-top.q-phone{margin-bottom:12px}.q-hello h2{margin:0}.q-hello p{margin:2px 0 0;color:#645E86}.stApp .q-hello p{color:#645E86}
+.st-key-row_lang [data-testid="stHorizontalBlock"]{align-items:flex-start!important}
+/* home */
+[class*="st-key-duo_"] [data-testid="stHorizontalBlock"]{align-items:stretch}
+[class*="st-key-duo_"]>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]>div,[class*="st-key-duo_"]>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]>div>[data-testid="stLayoutWrapper"]{height:100%}
+.st-key-card_daily{position:relative;overflow:hidden;height:100%;border-radius:22px;padding:22px 24px;justify-content:center;background:
+ radial-gradient(circle at 78% 130%,#A66BC8 0,#A66BC8 130px,#A66BC800 131px),radial-gradient(circle at 96% 10%,#8468FF 0,#8468FF 170px,#8468FF00 171px),linear-gradient(105deg,#4326C9,#5B3DF5 70%,#6A4BFF)}
+.st-key-card_daily [data-testid="stHorizontalBlock"]{align-items:center}
+.q-daily{display:flex;gap:20px;align-items:center;color:#fff}.stApp .q-daily h3{color:#fff;padding:0;margin:0;font-size:1.45rem}.stApp .q-daily p{color:#E9E3FF;margin:2px 0 10px}
+.stApp .stElementContainer .q-daily .q-tile{flex:none;width:68px;height:68px;border-radius:20px;background:#ffffff26;border:1px solid #ffffff59;color:#FFB020;display:grid;place-items:center}
+.q-daily .q-tile .q-ico{font-size:2.6rem;font-variation-settings:'FILL' 1}
+.q-prize{display:inline-flex;gap:6px;align-items:center;border:1px solid #FFC96B;background:#2B1590;color:#FFDC9C;border-radius:99px;padding:3px 13px;font-weight:700;font-size:.86rem}
+.stApp .st-key-card_daily button{background:#fff;border:0;border-radius:99px;box-shadow:0 4px 0 #C9BCFF}.stApp .st-key-card_daily button p{color:#4526CC}
+.stApp .st-key-card_daily button:hover{background:#F4F0FF}
+.st-key-card_rank{justify-content:center;height:100%}.q-rank{margin:2px 0 10px;color:#645E86;font-weight:600}.q-rank b{font-family:'Baloo 2','Nunito',sans-serif;font-size:2.3rem;font-weight:800;line-height:1.1;color:#5B3DF5}
+.st-key-card_rank .q-bar{margin-bottom:8px}
+:is(.st-key-row_recent,.st-key-row_top,.st-key-row_subjects) [data-testid="stColumn"]:first-child{flex:1 1 auto}:is(.st-key-row_recent,.st-key-row_top,.st-key-row_subjects) [data-testid="stColumn"]:last-child{flex:0 0 auto}
+:is(.st-key-row_recent,.st-key-row_top,.st-key-row_subjects) h3{padding:0}:is(.st-key-row_recent,.st-key-row_top,.st-key-row_subjects) button{min-height:40px;padding:0}
+[class*="st-key-grid_"]{display:grid;gap:18px;align-items:stretch;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr))}
+[class*="st-key-grid_"]>div{width:auto!important;min-width:0;display:flex}[class*="st-key-grid_"]>div>[class*="st-key-card_"]{flex:1;width:100%;height:auto;justify-content:space-between}
+.st-key-grid_next{grid-template-columns:1fr}
+@media(min-width:700px){[class*="st-key-card_next_"]{flex-direction:row;align-items:center}[class*="st-key-card_next_"]>div:first-child{flex:1 1 auto;width:auto}[class*="st-key-card_next_"]>div:last-child{flex:0 0 220px}}
+.st-key-grid_subjects{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.st-key-grid_careers,.st-key-grid_frames{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.st-key-grid_subjects .q-tile{width:54px;height:54px;display:grid;place-items:center;margin-bottom:12px}
+.st-key-grid_subjects .q-part{display:flex;align-items:center;gap:12px;padding:12px 0 2px}.q-part .q-bar{flex:1}.q-part .q-bar i{background:var(--deep)}.q-part b{font-size:.84rem;color:#4B4570}
+.q-item{display:flex;align-items:center;gap:14px;background:#F8F6FF;border:1px solid #ECE7FC;border-radius:16px;padding:10px 14px;margin-bottom:10px}.q-item:last-child{margin-bottom:0}
+.q-item>div:not(.q-tile){flex:1;min-width:0;overflow-wrap:anywhere}.q-item small{display:block;color:#645E86;font-size:.86rem}.stApp .stElementContainer .q-item .q-tile{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
+.q-item .q-tile .q-ico{font-size:1.45rem}.q-item .q-tile img{width:30px;height:30px}
+.q-got{border-radius:99px;padding:4px 14px;font-size:1rem}.q-xp{color:#4F31E8;white-space:nowrap}
+.q-no{font-style:normal;font-weight:800;width:30px;height:30px;flex:none;border-radius:9px;display:grid;place-items:center;background:#EBE5FF;color:#4526CC}
+.q-no1{background:#FFB020;color:#221B4B}.q-no2{background:#D5DAE6;color:#221B4B}.q-no3{background:#F3C9A5;color:#221B4B}.q-mine{background:#EBE5FF;border-color:#B5A5FF}
+.st-key-card_top .q-item{padding:8px 12px;gap:10px}
+/* quiz */
+.st-key-row_qbar [data-testid="stHorizontalBlock"]{gap:20px;align-items:center}
+.stApp .st-key-row_qbar [data-testid="stColumn"]{flex:1 1 0}.stApp .st-key-row_qbar [data-testid="stColumn"]:is(:first-child,:last-child){flex:0 0 auto}
+.st-key-row_qbar [data-testid="stColumn"]:last-child>div{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.st-key-row_qbar [data-testid="stColumn"]:last-child>div>div{width:auto}
+.st-key-row_qbar button{border-radius:99px}
+.q-seg{display:flex;gap:5px}.q-seg i{flex:1;height:10px;min-width:2px;border-radius:9px;background:#E4DEF8}.q-seg .q-on,.q-seg .q-good{background:linear-gradient(90deg,#7C5CFF,#4A2BDB);border:0}
+.q-seg .q-good{background:#2DC56D}.q-seg .q-bad{background:#FF6B6F;border:0}.q-seg .q-flag{background:#FFB020}.q-seg .q-now{outline:3px solid #CDBFFF}
+.st-key-card_ask{padding:26px 28px;border-radius:26px}.st-key-card_ask .q-ask{border:0;padding:4px 0 6px;background:none;font-size:1.5rem;font-weight:800;line-height:1.4;box-shadow:none}
+.q-tags{display:flex;flex-wrap:wrap;gap:8px}.q-tags span:not(.q-ico){display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:5px 14px;background:#EBE5FF;color:#4526CC;font-weight:700;font-size:.86rem}
+.q-tags span[class*="q-c"]:not(.q-ico,.q-combo){background:var(--tint);color:#221B4B}.q-tags span[class*="q-c"] .q-ico{color:var(--deep)}
+.q-tags .q-combo:not(.q-ico){margin-inline-start:auto;background:#FFF1D6;color:#8A5200;border:1px solid #FFD98C}.q-combo .q-ico{color:#E08A00;font-variation-settings:'FILL' 1}
+[class*="st-key-opts_"]{display:grid;gap:14px;grid-template-columns:1fr}[class*="st-key-opts_"]>div{width:auto!important;min-width:0}
+@media(min-width:700px){[class*="st-key-opts_two"]{grid-template-columns:1fr 1fr}}
+.stApp [class*="st-key-opt_"] button{border:2px solid #E7E2FA;border-radius:18px;min-height:64px;height:100%;padding:10px 18px;background:#fff;box-shadow:none}
+.stApp [class*="st-key-opt_"] :is(.stButton,.stTooltipHoverTarget){height:100%}
+.stApp [class*="st-key-opt_"] button p{display:flex;align-items:center;gap:14px;width:100%;font-size:1.08rem;font-weight:700;color:#221B4B;white-space:normal}
+.stApp [class*="st-key-opt_"] button p strong{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;border:2px solid #E7E2FA;background:#F8F6FF;color:#645E86;margin:0;font-size:.95rem}
+.stApp [class*="st-key-opt_"] button p>span[role="img"]{margin-inline-start:auto;color:#5B3DF5;font-size:1.6rem}
+.stApp [class*="st-key-opt_"] button:hover:not(:disabled){border-color:#9D86FF;background:#FBFAFF}
+.stApp [class*="st-key-opt_"] button[kind="primary"]{background:#F4F0FF;border-color:#6D4CFF;box-shadow:0 0 0 4px #EBE5FF}.stApp [class*="st-key-opt_"] button[kind="primary"] p strong{background:#5B3DF5;border-color:#5B3DF5;color:#fff}
+.stApp [class*="st-key-opt_"] button :is(div,span[data-has-shortcut],[data-testid="stMarkdownContainer"]){width:100%}.stApp .st-key-acts_result a p{font-weight:700}
+.stApp [class*="st-key-opt_"] button:disabled{opacity:1}.stApp [class*="st-key-opt_none"] button:disabled{opacity:.6}
+.stApp [class*="st-key-opt_good"] button:is(:disabled,:hover){background:#EAFBF0;border-color:#2DC56D}.stApp [class*="st-key-opt_good"] button p strong{background:#1FA552;border-color:#1FA552;color:#fff}.stApp [class*="st-key-opt_good"] button p>span[role="img"]{color:#1FA552}
+.stApp [class*="st-key-opt_bad"] button:is(:disabled,:hover){background:#FFF1F1;border-color:#FF8A8D}.stApp [class*="st-key-opt_bad"] button p strong{background:#D93A3F;border-color:#D93A3F;color:#fff}.stApp [class*="st-key-opt_bad"] button p>span[role="img"]{color:#D93A3F}
+.q-told{border:1px solid;border-radius:16px;padding:12px 16px;overflow-wrap:anywhere;unicode-bidi:plaintext}.q-told div{margin-top:4px}
+:is(.st-key-row_move,.st-key-row_daily) button{border-radius:99px;min-height:50px}.stApp :is(.st-key-row_move,.st-key-row_daily) button p{font-size:1.05rem}
+.stApp .st-key-row_tools button p{color:#645E86}
+[class*="st-key-nums_"] [data-testid="stHorizontalBlock"]{gap:.5rem;justify-items:start;grid-template-columns:repeat(auto-fill,minmax(40px,40px))}
+.stApp [class*="st-key-nums_"] button{border-radius:12px;border-color:#E7E2FA}
+/* result */
+.q-party{position:relative;text-align:center;padding:14px 0 4px}.q-party h2{margin:12px 0 0;font-size:2.4rem}.q-party>i{position:absolute;width:12px;height:12px;transform:rotate(var(--r))}
+.q-fall>i{animation:qfall 1.1s cubic-bezier(.2,.7,.3,1) backwards}@keyframes qfall{from{transform:translateY(-160px) rotate(-220deg);opacity:0}}
+.st-key-card_score{position:relative;padding:30px 24px 22px;overflow:visible}.q-best{position:absolute;top:-17px;left:50%;transform:translateX(-50%);display:inline-flex;gap:6px;align-items:center;white-space:nowrap;background:linear-gradient(90deg,#FFB020,#FF9A3D);
+ color:#3A1D00;font-weight:800;border-radius:99px;padding:6px 18px;box-shadow:0 8px 18px -8px #FF9A3D}
+.st-key-card_score :is(.stElementContainer,.stHtml,[data-testid="stHtml"],.q-mid){position:static!important}
+.q-ring{width:196px;height:196px;margin:8px auto 14px}.q-ring div{width:148px;height:148px;background:#fff;align-content:center;gap:0}.q-ring b{font-family:'Baloo 2','Nunito',sans-serif;font-size:2.6rem;font-weight:800;line-height:1.1}.q-ring small{font-family:'Nunito',sans-serif;font-size:.86rem;font-weight:600;color:#645E86}
+.q-boxes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}.q-boxes>div{display:flex;align-items:center;gap:12px;background:#F8F6FF;border:1px solid #ECE7FC;border-radius:16px;padding:12px}
+.stApp .stElementContainer .q-boxes .q-tile{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:12px}.q-boxes .q-tile .q-ico{font-size:1.4rem;font-variation-settings:'FILL' 1}
+.q-boxes b{display:block;font-size:1.12rem;font-weight:800;line-height:1.2}.q-boxes small{color:#645E86;font-size:.82rem;line-height:1.2;display:block}
+.st-key-card_answers{padding:26px 26px 14px;height:100%}.st-key-card_answers h3{padding:0}.q-tick{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:#DDF8E6;color:#1FA552}
+.q-miss{background:#FFF6F6;border-color:#FFC9CB}.q-miss .q-tick{background:#FFE1E2;color:#D93A3F}.q-yes{color:#15803D}.q-no-no{color:#C62828}.st-key-card_answers .q-item{align-items:flex-start}.st-key-card_answers .q-item>div>b{display:flex;gap:6px}
+.st-key-acts_result{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 0}.st-key-acts_result>div{width:auto!important}.stApp .st-key-acts_result :is(button,a){border-radius:99px;min-height:50px;padding:6px 24px}
+/* rewards */
+[class*="st-key-card_career_on"],[class*="st-key-card_frame_on"]{border:2px solid #5B3DF5}[class*="st-key-card_career_shut"] .q-av{filter:grayscale(1);opacity:.45}
+/* login: two halves */
+.stApp:has(.st-key-login_page) [data-testid="stMainBlockContainer"]{max-width:none;padding:0}.stApp:has(.st-key-login_page) [data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]{gap:0}
+.st-key-login_page .q-poster{min-height:100vh;border-radius:0;padding:44px clamp(24px,4.5vw,72px) 30px;display:flex;flex-direction:column;background:radial-gradient(480px 420px at 0 100%,#8B45C9 0,#8B45C900 100%),radial-gradient(520px 320px at 85% 100%,#5B6BFF 0,#5B6BFF00 100%),linear-gradient(160deg,#4326C9,#5B3DF5 60%)}
+.q-poster .q-top{color:#fff;margin-bottom:34px;font-size:1.5rem;line-height:1.1}.stApp .q-poster h1{font-size:clamp(2.1rem,3.6vw,3.2rem);font-weight:800;line-height:1.15}.stApp .q-poster p{color:#E9E3FF;font-size:1.08rem;margin:8px 0 26px}
+.q-jobs,.q-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.q-jobs>div,.q-steps>div{background:#ffffff1f;border:1px solid #ffffff4d;border-radius:20px}
+.q-jobs>div{display:grid;justify-items:center;gap:3px;padding:20px 8px 16px;text-align:center}.q-jobs .q-ico{width:52px;height:52px;line-height:52px;border-radius:15px;background:#ffffff2e;font-size:1.8rem;text-align:center;margin-bottom:8px;font-variation-settings:'FILL' 1}
+.q-jobs b{font-size:1.05rem}.q-jobs small,.q-steps small,.q-feet small{color:#E9E3FF;font-size:.86rem;line-height:1.35;display:block}
+.q-steps{margin:18px 0 28px}.q-steps>div{display:flex;gap:12px;align-items:center;padding:14px}.q-steps i{flex:none;font-style:normal;font-weight:800;width:30px;height:30px;border-radius:9px;background:#FFB020;color:#221B4B;display:grid;place-items:center}.q-steps b{line-height:1.25;display:block}
+.q-feet{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}.q-feet span:not(.q-ico){display:inline-flex;gap:8px;align-items:center;background:#ffffff1f;border:1px solid #ffffff4d;border-radius:99px;padding:6px 16px;font-weight:700;font-size:.9rem}
+.st-key-login_form{position:relative;max-width:456px;margin:0 auto;padding:100px 28px 40px;min-height:100vh;justify-content:center}
+.st-key-login_form .q-big{font-size:2rem;font-weight:800}.stApp .st-key-login_form [data-testid="stForm"]{background:none;border:0;box-shadow:none;padding:0}.q-hint{color:#645E86;font-size:.86rem;margin-top:-6px}
+.stApp .st-key-login_form :is(button[kind="primaryFormSubmit"],button[kind="secondary"]){border-radius:99px;min-height:54px}.stApp .st-key-login_form button[kind="primaryFormSubmit"] p{font-size:1.1rem}
+.st-key-login_form [data-baseweb="input"]{min-height:52px;background:#fff}.st-key-login_form .stButton{text-align:center}.st-key-login_form>.stElementContainer{width:100%!important}.st-key-login_form [data-testid="stTextInputRootElement"]{min-height:52px;background:#fff}
+.st-key-lang_pill{position:absolute;top:26px;inset-inline-end:26px;width:auto;flex-direction:row;gap:0;align-items:center;background:#fff;border-radius:99px;padding:4px;box-shadow:0 6px 20px -8px #4C35BE80}.st-key-lang_pill>div{width:auto!important}
+.q-lang{display:block;background:#5B3DF5;color:#fff;border-radius:99px;padding:7px 16px;font-weight:700;font-size:.9rem}
+.stApp .st-key-lang_pill .st-key-lang_login{position:static}.stApp .st-key-lang_pill button{border:0;background:none;border-radius:99px;box-shadow:none;min-height:36px;padding:4px 14px}.st-key-lang_pill button p>span[role="img"]{display:none!important}
+.q-splash{background:linear-gradient(150deg,#4326C9,#5B3DF5 55%,#8B45C9)}.q-splash b{font-weight:800}
+@media(min-width:900px){.q-phone{display:none!important}
+ .st-key-row_nav{padding:10px max(16px,calc(50vw - 574px));background:#FBFAFFF2;border-bottom:0;box-shadow:0 8px 24px -20px #4C35BE}
+ .st-key-row_nav [data-testid="stHorizontalBlock"]{gap:8px}.stApp .st-key-row_nav [data-testid="stColumn"]{display:block;flex:0 0 auto;width:auto}
+ .st-key-row_nav [data-testid="stColumn"]:first-child{margin-inline-end:22px}.st-key-row_nav .q-top{font-size:1.6rem;font-weight:800;line-height:1.1}
+ .stApp .st-key-row_nav button{padding:4px 20px;border:0;border-radius:99px;min-height:42px}.stApp .st-key-row_nav button p{font-size:1rem}.stApp .st-key-row_nav button p>span[role="img"]{display:none!important}
+ .stApp .st-key-row_nav button:hover{background:#F0EBFF;color:#4526CC}.stApp .st-key-row_nav button[kind="primary"]{background:#5B3DF5;color:#fff;box-shadow:0 4px 0 #3F23C6}
+ .stApp .st-key-row_nav [data-testid="stColumn"]:last-child{margin-inline-start:auto;position:relative}
+ .st-key-row_nav [data-testid="stColumn"]:last-child .q-chips{display:inline-flex;vertical-align:middle;margin-inline-end:12px}.st-key-row_nav [data-testid="stColumn"]:last-child .q-av{display:inline-grid;vertical-align:middle;width:46px;height:46px}
+ .stApp .st-key-row_nav .st-key-nav_profile{position:absolute;inset-inline-end:0;top:0;width:46px}.stApp .st-key-row_nav .st-key-nav_profile button{width:46px;height:46px;min-height:46px;padding:0;background:none;box-shadow:none;border-radius:32%}
+ .stApp .st-key-row_nav .st-key-nav_profile button p{font-size:0}.stApp .st-key-row_nav .st-key-nav_profile button:hover,.stApp .st-key-row_nav .st-key-nav_profile button[kind="primary"]{box-shadow:0 0 0 3px #B5A5FF;background:none}
+ .stApp:has(.st-key-row_nav) [data-testid="stMainBlockContainer"]{padding-top:5.9rem}}
+@media(min-width:900px) and (max-width:1120px){.st-key-row_nav .q-school,.st-key-row_nav .q-top>div:not(.q-school){display:none}.stApp .st-key-row_nav button{padding:4px 12px}}
+@media(max-width:899px){
+ .stApp .st-key-row_nav button{border:0;box-shadow:none}.stApp .st-key-row_nav button[kind="primary"]{background:#EBE5FF;color:#4526CC}.stApp .st-key-row_nav button:hover{background:#F0EBFF}
+ .st-key-login_page>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{flex-direction:column}.stApp .st-key-login_page [data-testid="stColumn"]{width:100%;flex:none}
+ .st-key-login_page .q-poster{min-height:0;padding:22px 20px 24px;border-radius:0 0 28px 28px}.q-poster .q-top{margin-bottom:14px;font-size:1.25rem}.stApp .q-poster h1{font-size:1.7rem}.stApp .q-poster p{margin:4px 0 14px;font-size:.95rem}
+ .q-steps,.q-feet{display:none}.q-jobs{grid-template-columns:repeat(6,1fr);gap:6px}.q-jobs>div{padding:7px 2px;border-radius:14px}.q-jobs small{display:none}.q-jobs b{font-size:.64rem}.q-jobs .q-ico{width:32px;height:32px;line-height:32px;font-size:1.2rem;border-radius:10px;margin-bottom:2px}
+ .st-key-login_form{min-height:0;padding:22px 20px 60px}.st-key-lang_pill{position:static;margin:0 auto}.st-key-login_form>[data-testid="stLayoutWrapper"]:has(>.st-key-lang_pill){order:-1}}
+@media(max-width:640px){.stApp h2{font-size:1.55rem}.q-party h2{font-size:1.7rem}.q-chips em{display:none}
+ .st-key-card_daily{padding:18px 16px}.q-daily{gap:14px;align-items:flex-start}.stApp .stElementContainer .q-daily .q-tile{width:50px;height:50px;border-radius:15px}.q-daily .q-tile .q-ico{font-size:1.9rem}.stApp .q-daily h3{font-size:1.25rem}
+ .st-key-grid_subjects,.st-key-grid_careers,.st-key-grid_frames{grid-template-columns:1fr 1fr;gap:12px}.st-key-grid_subjects [class*="st-key-card_"]{padding:14px 12px}
+ .st-key-card_ask{padding:18px 16px;border-radius:22px}.st-key-card_ask .q-ask{font-size:1.2rem}[class*="st-key-opts_"]{gap:10px}.stApp [class*="st-key-opt_"] button{min-height:56px;padding:8px 12px;border-radius:16px}
+ .st-key-row_qbar [data-testid="stHorizontalBlock"]{gap:10px;flex-wrap:wrap}.stApp .st-key-row_qbar [data-testid="stColumn"]:nth-child(2){order:3;flex:1 1 100%}.stApp .st-key-row_qbar [data-testid="stColumn"]:last-child{margin-inline-start:auto}
+ .st-key-row_qbar [data-testid="stColumn"]:last-child>div{flex-wrap:nowrap}.q-chips>span{padding:4px 11px}.st-key-row_qbar button{min-height:40px}
+ .stApp .st-key-row_nav button p{font-size:.66rem!important;white-space:nowrap}
+ .st-key-card_score{padding:28px 14px 16px}.st-key-card_answers{padding:20px 14px 10px}.q-boxes{gap:8px}.q-boxes>div{padding:10px 8px;gap:8px}.q-boxes b{font-size:1rem}
+ .st-key-acts_result>div{width:100%!important}.stApp .st-key-acts_result :is(button,a){width:100%}.q-item{padding:10px;gap:10px}}
+@media(prefers-reduced-motion:reduce){.q-fall>i{animation:none}}
 @media(prefers-reduced-motion:reduce){.q-splash,.q-load i{animation-duration:.01s}}
 </style>"""
 
 
 # Added only in Urdu mode: from right to left, Urdu letters, and the few places where left and right are written in the CSS above.
-# Latin letters and numbers keep Nunito and Poppins. Streamlit's own English words are hidden or replaced.
+# Latin letters and numbers keep Nunito and Baloo 2. Streamlit's own English words are hidden or replaced.
 UR_CSS = """<style>
 body{direction:rtl}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea,.stApp li,[data-testid="stDialog"] :is(p,li,label,button),
@@ -2942,7 +3188,7 @@ body{direction:rtl}
  {font-family:'Nunito','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step,.q-live-time,.q-splash b,
 [data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *
- {font-family:'Poppins','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
+ {font-family:'Baloo 2','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
 .stApp p,.stApp label,.q-meta,.q-stat span,.q-badges small,[data-testid="stDialog"] :is(p,li){line-height:1.75}
 .stApp .q-poster h1{line-height:1.6}.stApp .q-poster p{line-height:1.8}
 .stApp input,.stApp textarea{unicode-bidi:plaintext;text-align:start}
@@ -2950,7 +3196,7 @@ body{direction:rtl}
 [class*="st-key-opt_"] button,[class*="st-key-opt_"] button p{text-align:right}
 [class*="st-key-opt_"] button p strong{margin-right:0;margin-left:12px;font-family:'Nunito',sans-serif}
 .q-tag{margin-left:0;margin-right:8px}.q-banner .q-tag{margin:8px 0 0}.q-top>div span{margin-left:0;margin-right:8px}
-.q-top .q-school{border-left:0;padding-left:0;border-right:1px solid #DCDDEA;padding-right:12px}
+.q-top .q-school{border-left:0;padding-left:0;border-right:1px solid #E7E2FA;padding-right:12px}
 .q-banner>div:first-child{padding:16px 20px 16px 0}.q-hero>div:first-child{padding:16px 16px 16px 0}
 .q-opt{unicode-bidi:normal}.q-head [dir="auto"]{text-align:right}
 .q-rev .q-tag{margin:0 8px}.q-row .q-status{text-align:right}
@@ -2960,12 +3206,16 @@ body{direction:rtl}
 [data-testid="stHeaderActionElements"]{display:none}[data-baseweb="tag"]{gap:6px}[data-testid="stTooltipIcon"]{margin-right:6px}
 [data-testid="stVegaLiteChart"]{direction:ltr}
 .stApp .st-key-row_nav button p{line-height:1.5}
+.stApp [class*="st-key-opt_"] button p strong{margin:0}.q-hello p,.q-hint{line-height:1.8}.q-party h2{line-height:1.7}.q-jobs b,.q-steps b,.q-boxes small,.q-item small{line-height:1.6}
+.stApp button[kind="tertiary"] p>span[role="img"]{transform:scaleX(-1)}.q-ring b,.q-rank b,.stApp .q-daily h3{font-family:'Baloo 2','Noto Naskh Arabic','Noto Sans Arabic',sans-serif}
+.q-chips,.q-chips>span,.q-tags{line-height:1.7}.q-best{line-height:1.7}
+.stApp .q-party h2{text-align:center}[data-testid="stTextInputIcon"]{margin-inline-start:12px}
 /* words of Streamlit that cannot be translated */
 [data-testid="InputInstructions"],[data-testid="stFileUploaderDropzoneInstructions"]>*{display:none}
 [data-testid="stFileUploaderDropzone"] button p{font-size:0!important}[data-testid="stFileUploaderDropzone"] button p::after{content:"__UPLOAD__";font-size:.95rem}
 [role="option"][data-key="__select_all__"]>*,[role="listbox"][data-empty] span{font-size:0}
 [role="option"][data-key="__select_all__"]>*::after{content:"__ALL__";font-size:.9rem}[role="listbox"][data-empty] span::after{content:"__NONE__";font-size:.9rem}
-[data-testid="stFileUploaderDropzoneInstructions"]::after{content:"__LIMIT__";color:#5B5D78;font-size:.85rem;line-height:1.75}
+[data-testid="stFileUploaderDropzoneInstructions"]::after{content:"__LIMIT__";color:#645E86;font-size:.85rem;line-height:1.75}
 </style>""".replace("__UPLOAD__", UR["Upload"]).replace(
     "__ALL__", UR["Select all"]).replace("__NONE__", UR["No results"]).replace("__LIMIT__", UR["10MB per file • PNG, JPG, WEBP"])
 
@@ -2974,10 +3224,10 @@ def use_light_theme():
     """Brand colours for Streamlit's own widgets, also for people on dark mode."""
     try:
         from streamlit import config
-        if config.get_option("theme.primaryColor") != "#4F46E5":
-            for key, value in {"base": "light", "primaryColor": "#4F46E5", "backgroundColor": "#F6F7FB",
-                               "secondaryBackgroundColor": "#FFFFFF", "showWidgetBorder": True, "textColor": "#1B1B3A",
-                               "borderColor": "#C9CBDD", "baseRadius": "8px", "client.toolbarMode": "minimal"}.items():
+        if config.get_option("theme.primaryColor") != "#5B3DF5":
+            for key, value in {"base": "light", "primaryColor": "#5B3DF5", "backgroundColor": "#F7F5FF",
+                               "secondaryBackgroundColor": "#FFFFFF", "showWidgetBorder": True, "textColor": "#221B4B",
+                               "borderColor": "#D6CFF2", "baseRadius": "8px", "client.toolbarMode": "minimal"}.items():
                 try:
                     config.set_option(key if "." in key else "theme." + key, value)
                 except Exception:
@@ -3016,7 +3266,7 @@ def brand_bar(role=""):
 
 # ---- kids in costumes for the login page and page headers (drawn for Qwizly, 160 x 200)
 def draw_kid(skin, back, clothes, hair_back="", hair_front="", extra="", behind=""):
-    dark = "#1B1B3A"
+    dark = "#221B4B"
     eyes = "".join(f'<circle cx="{x}" cy="96" r="4.6" fill="{dark}"/><circle cx="{x + 1.6}" cy="94.2" r="1.6" fill="#fff"/>' for x in (67, 93))
     return (f'<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="160" height="200" fill="{back}"/>'
             f'{behind}{hair_back}<path d="M71 116h18v22a9 9 0 0 1-18 0z" fill="{skin}"/><path d="M71 122q9 7 18 0v6q-9 7-18 0z" fill="#000" opacity=".12"/>'
@@ -3031,25 +3281,25 @@ def draw_kid(skin, back, clothes, hair_back="", hair_front="", extra="", behind=
 
 KID_BODY = '<path d="M26 200c0-40 16-57 43-64q11 9 22 0c27 7 43 24 43 64z" fill="{}"/>'
 KID_COAT = (KID_BODY.format("#FFFFFF") + '<path d="M69 136l11 24 11-24q-11 9-22 0z" fill="{}"/><path d="M69 136l-9 12 20 32M91 136l9 12-20 32v20" fill="none" '
-            'stroke="#C9CBDD" stroke-width="2.6" stroke-linejoin="round"/><path d="M46 200v-26M114 200v-26" stroke="#C9CBDD" stroke-width="2.6" stroke-linecap="round"/>')
+            'stroke="#D6CFF2" stroke-width="2.6" stroke-linejoin="round"/><path d="M46 200v-26M114 200v-26" stroke="#D6CFF2" stroke-width="2.6" stroke-linecap="round"/>')
 BOY_HAIR = '<path d="M44 90c-4-28 12-44 36-44s40 14 36 44c-2-10-6-16-12-20-4 3-10 4-15 2-3 3-9 4-13 1-6 3-12 3-17 0-8 3-12 8-15 17z" fill="{}"/>'
 BIG_GLASSES = ('<g fill="#fff" fill-opacity=".22" stroke="{}" stroke-width="3"><circle cx="66" cy="95" r="10.5"/><circle cx="94" cy="95" r="10.5"/>'
                '<path d="M76.500 94q3.500-2 7 0" fill="none"/></g>')
 PEOPLE = {
     "Student": draw_kid(
-        "#D9A27A", "#C7D2FE", KID_BODY.format("#FFFFFF") + '<path d="M26 200c0-40 16-57 40-63l-6 63zM134 200c0-40-16-57-40-63l6 63z" fill="#4F46E5"/>'
-        '<path d="M76 142h8l4 34-8 9-8-9z" fill="#DC2626"/><path d="M69 136l11 8 11-8 3 8-9 6-5-6-5 6-9-6z" fill="#fff" stroke="#C9CBDD" stroke-width="1.6"/>'
+        "#D9A27A", "#D3C8FF", KID_BODY.format("#FFFFFF") + '<path d="M26 200c0-40 16-57 40-63l-6 63zM134 200c0-40-16-57-40-63l6 63z" fill="#5B3DF5"/>'
+        '<path d="M76 142h8l4 34-8 9-8-9z" fill="#DC2626"/><path d="M69 136l11 8 11-8 3 8-9 6-5-6-5 6-9-6z" fill="#fff" stroke="#D6CFF2" stroke-width="1.6"/>'
         '<path d="M46 148l4 52M114 148l-4 52" stroke="#F97316" stroke-width="10"/>', "", BOY_HAIR.format("#231F2E"),
-        '<path d="M50 176q15-7 30 0 15-7 30 0v24H50z" fill="#fff" stroke="#1B1B3A" stroke-width="2.4"/><path d="M80 176v24" stroke="#1B1B3A" stroke-width="2.4"/>'
-        '<path d="M57 184q9-3 16 0M57 192q9-3 16 0M87 184q9-3 16 0M87 192q9-3 16 0" fill="none" stroke="#A5B4FC" stroke-width="2.2"/>'),
+        '<path d="M50 176q15-7 30 0 15-7 30 0v24H50z" fill="#fff" stroke="#221B4B" stroke-width="2.4"/><path d="M80 176v24" stroke="#221B4B" stroke-width="2.4"/>'
+        '<path d="M57 184q9-3 16 0M57 192q9-3 16 0M87 184q9-3 16 0M87 192q9-3 16 0" fill="none" stroke="#B5A5FF" stroke-width="2.2"/>'),
     "Scientist": draw_kid(
-        "#E3B18C", "#BAE6FD", KID_COAT.format("#7C3AED"),
+        "#E3B18C", "#BAE6FD", KID_COAT.format("#7C5CFF"),
         '<circle cx="38" cy="66" r="17" fill="#3B2417"/><circle cx="122" cy="66" r="17" fill="#3B2417"/>',
         '<path d="M44 92c-4-30 12-46 36-46s40 16 36 46c-3-14-12-24-36-26-24 2-33 12-36 26z" fill="#3B2417"/>'
         '<path d="M80 46v20" stroke="#E3B18C" stroke-opacity=".5" stroke-width="2"/><circle cx="47" cy="72" r="4.5" fill="#F472B6"/><circle cx="113" cy="72" r="4.5" fill="#F472B6"/>',
         '<path d="M40 94h8M112 94h8" stroke="#0F766E" stroke-width="6"/><path d="M54 81h52a7 7 0 0 1 7 7v8a9 9 0 0 1-9 9H89q-9-8-18 0H56a9 9 0 0 1-9-9v-8a7 7 0 0 1 7-7z" '
         'fill="#A7F3D0" fill-opacity=".18" stroke="#0F766E" stroke-width="3"/>'
-        '<path d="M116 146h16M120 146v14l-14 26a7 7 0 0 0 6 10h24a7 7 0 0 0 6-10l-14-26v-14" fill="#fff" fill-opacity=".9" stroke="#1B1B3A" stroke-width="2.6" stroke-linejoin="round"/>'
+        '<path d="M116 146h16M120 146v14l-14 26a7 7 0 0 0 6 10h24a7 7 0 0 0 6-10l-14-26v-14" fill="#fff" fill-opacity=".9" stroke="#221B4B" stroke-width="2.6" stroke-linejoin="round"/>'
         '<path d="M114 176h20l6 12a4 4 0 0 1-4 5h-24a4 4 0 0 1-4-5z" fill="#22C55E"/><circle cx="122" cy="184" r="2.6" fill="#fff"/>'
         '<circle cx="124" cy="138" r="4" fill="#22C55E" opacity=".8"/><circle cx="133" cy="128" r="2.8" fill="#22C55E" opacity=".6"/>'),
     "Engineer": draw_kid(
@@ -3066,13 +3316,13 @@ PEOPLE = {
         '<path d="M42 100c-6-38 12-58 38-58s44 20 38 58c-3-24-14-38-38-38s-35 14-38 38z" fill="#DB2777"/>'
         '<path d="M43 98c4 20 18 30 37 30s33-10 37-30c4 20 2 36-8 45-15 10-43 10-58 0-10-9-12-25-8-45z" fill="#DB2777"/>'
         '<path d="M54 134q26 17 54 2" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2.6"/>',
-        '<path d="M56 148c-6 20 0 34 14 35M104 148c4 12 4 18 2 26" fill="none" stroke="#1B1B3A" stroke-width="4" stroke-linecap="round"/>'
-        '<circle cx="75" cy="184" r="6" fill="#1B1B3A"/><circle cx="106" cy="182" r="9" fill="#C9CBDD" stroke="#1B1B3A" stroke-width="3.4"/>'
+        '<path d="M56 148c-6 20 0 34 14 35M104 148c4 12 4 18 2 26" fill="none" stroke="#221B4B" stroke-width="4" stroke-linecap="round"/>'
+        '<circle cx="75" cy="184" r="6" fill="#221B4B"/><circle cx="106" cy="182" r="9" fill="#D6CFF2" stroke="#221B4B" stroke-width="3.4"/>'
         '<circle cx="80" cy="52" r="8" fill="#fff"/><path d="M80 57l-5-5a3 3 0 0 1 5-3.500 3 3 0 0 1 5 3.500z" fill="#DB2777"/>'),
     "Teacher": draw_kid(
         "#D9A27A", "#DDD6FE", KID_BODY.format("#F8FAFC") + '<path d="M34 200c0-34 8-50 27-61l19 61zM126 200c0-34-8-50-27-61l-19 61z" fill="#7C2D12"/>'
         '<path d="M80 146l-15-8v17zM80 146l15-8v17z" fill="#F97316"/><circle cx="80" cy="146.500" r="4" fill="#C2410C"/>',
-        "", BOY_HAIR.format("#4A2C17"), BIG_GLASSES.format("#1B1B3A") +
+        "", BOY_HAIR.format("#4A2C17"), BIG_GLASSES.format("#221B4B") +
         '<path d="M122 176l22-52" stroke="#A16207" stroke-width="5" stroke-linecap="round"/><circle cx="121" cy="180" r="9" fill="#D9A27A"/>',
         '<rect x="7" y="12" width="146" height="92" rx="5" fill="#14532D" stroke="#A16207" stroke-width="5"/>'
         '<path d="M18 32l7-12 7 12M21 28h8M126 20v12M126 20h7a3 3 0 0 1 0 6h-7 8a3 3 0 0 1 0 6h-8" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.6" '
@@ -3177,14 +3427,28 @@ def flash(text):
 
 def tint(title):
     """Each subject always has the same one of six colours (.q-c0 to .q-c5)."""
+    known = {"math": 0, "scien": 1, "bio": 1, "english": 2, "general": 3, "world": 3, "islam": 1, "pakistan": 5, "urdu": 5, "computer": 2, "physic": 0, "chem": 4}
+    for word, n in known.items():
+        if word in title.lower():
+            return f"q-c{n}"
     return f"q-c{zlib.crc32(f'109{title.lower()}'.encode()) % 6}"
 
 
-def bubbles(a, now_at):
-    """The answer sheet of a running quiz: one bubble for each question. Filled: answered, orange: marked for later, ring: this question."""
-    return '<div class="q-sheet" aria-hidden="true">' + "".join(
-        f'<i class="{"q-on " if x is not None else ""}{"q-flag " if n in a["flags"] else ""}{"q-now" if n == now_at else ""}">{n + 1}</i>'
-        for n, x in enumerate(a["answers"])) + "</div>"
+def ico(name):
+    """A symbol of the icon font that Streamlit brings. The name stands in an attribute, so it is never read aloud."""
+    return f'<span class="q-ico" data-i="{name}" aria-hidden="true"></span>'
+
+
+SUBJECT_ICONS = {"📘": "menu_book", "🌍": "public", "🔬": "science", "➗": "calculate", "📖": "auto_stories", "🏛️": "account_balance", "🕌": "mosque",
+                 "💻": "computer", "🧪": "experiment", "⚛️": "bolt", "🧬": "genetics", "🧠": "psychology", "📐": "square_foot", "📊": "bar_chart",
+                 "🗺️": "map", "⚖️": "balance", "💼": "work", "🩺": "stethoscope", "🎨": "palette", "🎵": "music_note", "⚽": "sports_soccer",
+                 "🚀": "rocket_launch", "🏆": "trophy", "✏️": "edit", "🎓": "school"}
+
+
+def tile(title, icon, image=""):
+    """The coloured square of a subject: its own picture, a line icon, or any other emoji as it is."""
+    inside = f'<img src="{esc(image)}" alt="">' if image else ico(SUBJECT_ICONS[icon]) if icon in SUBJECT_ICONS else esc(icon)
+    return f'<div class="q-tile {tint(title)}">{inside}</div>'
 
 
 def stats_row(items):
@@ -3197,6 +3461,10 @@ def initials(name):
 
 
 STATUS_MAX = 80
+# Rewards. A career opens with the level, a frame is bought with coins
+CAREERS = {"Student": (1, "school"), "Scientist": (2, "science"), "Engineer": (3, "build"), "Doctor": (4, "ecg_heart"), "Teacher": (5, "co_present"),
+           "Pilot": (6, "flight")}
+FRAMES = {"sky": ("Sky", 40), "mint": ("Mint", 80), "sunset": ("Sunset", 150), "candy": ("Candy", 250), "gold": ("Gold", 400), "rainbow": ("Rainbow", 600)}
 
 
 def profiles_on():
@@ -3211,7 +3479,13 @@ def get_profiles(ids):
     return {x["user_id"]: x for x in rows(f"SELECT * FROM profiles WHERE user_id IN ({','.join('?' * len(ids))})", *ids)}
 
 
-def save_profile(uid, photo=None, status=None):
+def faces_of(ids):
+    """get_profiles for pictures next to names. When the school has photos switched off, only the rewards are left."""
+    found = get_profiles(ids)
+    return found if profiles_on() else {k: {**v, "photo": "", "status": ""} for k, v in found.items()}
+
+
+def save_profile(uid, photo=None, status=None, frame=None, career=None):
     """Save only what is given. An empty text removes it."""
     with tx() as run:
         run("INSERT INTO profiles(user_id) VALUES(?) ON CONFLICT DO NOTHING", uid)
@@ -3219,12 +3493,18 @@ def save_profile(uid, photo=None, status=None):
             run("UPDATE profiles SET photo=? WHERE user_id=?", photo, uid)
         if status is not None:
             run("UPDATE profiles SET status=? WHERE user_id=?", status, uid)
+        if frame is not None:
+            run("UPDATE profiles SET frame=? WHERE user_id=?", frame, uid)
+        if career is not None:
+            run("UPDATE profiles SET career=? WHERE user_id=?", career, uid)
 
 
 def avatar(name, profile=None, css="q-av"):
-    """Round photo, or the first letters of the name."""
-    photo = (profile or {}).get("photo")
-    return f'<span class="{css}">' + (f'<img src="{esc(photo)}" alt="">' if photo else initials(name)) + "</span>"
+    """Round photo, or the character of the chosen career, or the first letters of the name. With the frame that was bought."""
+    face = profile or {}
+    inside = (f'<img src="{esc(face["photo"])}" alt="">' if face.get("photo") else
+              PEOPLE[face["career"]] if face.get("career") in PEOPLE else initials(name))
+    return f'<span class="{css}{" q-fr q-fr-" + face["frame"] if face.get("frame") in FRAMES else ""}">{inside}</span>'
 
 
 def status_html(profile):
@@ -3249,7 +3529,7 @@ def avatar_data(upload):
     try:
         picture = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGBA")
         picture = ImageOps.fit(picture, (192, 192), centering=(0.5, 0.3))
-        paper = Image.new("RGBA", picture.size, "#E0E7FF")
+        paper = Image.new("RGBA", picture.size, "#EBE5FF")
         paper.alpha_composite(picture)
         out = io.BytesIO()
         paper.convert("RGB").save(out, "WEBP", quality=80)  # a new file, so place and camera details are not kept
@@ -3259,22 +3539,38 @@ def avatar_data(upload):
 
 
 # ------------------------------------------------------------------ login screens
+def poster():
+    """The left half of the login page: the six careers that can be opened with the level, or the photos of the school."""
+    photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
+    middle = people_html("q-people") if photos else '<div class="q-jobs">' + "".join(
+        f'<div>{ico(symbol)}<b>{t(name)}</b><small>{t("Level {n}", n=level)}</small></div>' for name, (level, symbol) in CAREERS.items()) + "</div>"
+    steps = "".join(f'<div><i>{n}</i><div><b>{t(title)}</b><small>{t(text)}</small></div></div>' for n, (title, text) in enumerate((
+        ("Answer questions", "Papers of your own class"), ("Earn XP and coins", "Daily streaks give a bonus"),
+        ("Unlock your career", "Level up to your dream job")), 1))
+    st.html(f'<div class="q-poster"><div class="q-top">{logo(40)}<div>Qwizly<small>{t("Learn. Play. Win.")}</small></div></div>'
+            f'<h1>{t("What will you become?")}</h1><p>{t("Every question you answer takes you one step closer.")}</p>'
+            f'{middle}<div class="q-steps">{steps}</div>'
+            f'<div class="q-feet"><span>{ico("language")}English + اردو</span><small>{t("Built for classrooms in Pakistan")}</small></div></div>')
+
+
 def auth_page():
     ss = st.session_state
     mode = ss.setdefault("auth", "login")
-    titles = {"login": (t("Welcome Back!"), t("Login to continue your learning journey")),
+    titles = {"login": (t("Welcome back!"), t("Login to continue your learning journey")),
               "signup": (t("Create your account"), t("Join Qwizly and start earning XP")),
               "forgot": (t("Reset password"), t("We will email you a 6 digit code"))}
     with st.container(key="login_page"):
-        left, right = st.columns([6, 5], gap="large")
+        left, right = st.columns([5, 4], gap=None)
         with left:
-            st.html(f'<div class="q-poster"><h1>{t("What will you become?")}</h1><p>{t("Every question you answer takes you one step closer.")}</p>'
-                    f'{people_html("q-people")}</div>')
-        with right:
-            st.html(f'<div class="q-mid">{logo(60)}{school_line()}<div class="q-big">{titles[mode][0]}</div>'
-                    f'<div class="q-meta">{titles[mode][1]}</div></div>')
+            poster()
+        with right, st.container(key="login_form"):
+            more = f'<div class="q-nast" lang="ur" dir="rtl">{UR["Login to continue your learning journey"]}</div>' if mode == "login" and not urdu() else ""
+            st.html(f'<div class="q-mid">{school_line()}<div class="q-big">{titles[mode][0]}</div>'
+                    f'{more or f"""<div class="q-meta">{titles[mode][1]}</div>"""}</div>')
             auth_forms(ss, mode)
-            lang_button("lang_login")  # the CSS puts it in the corner next to the logo
+            with st.container(key="lang_pill"):  # the CSS puts it at the top
+                st.html(f'<span class="q-lang">{"اردو" if urdu() else "English"}</span>')
+                lang_button("lang_login")
 
 
 def auth_forms(ss, mode):
@@ -3283,8 +3579,9 @@ def auth_forms(ss, mode):
 
     if mode == "login":
         with st.form("login"):
-            email = st.text_input(t("Roll No, Teacher ID or Email"), max_chars=200, placeholder=t("For example: STU-101"))
-            password = st.text_input(t("Password"), type="password", max_chars=200)
+            email = st.text_input(t("Roll No, Teacher ID or Email"), max_chars=200, placeholder=t("For example: STU-101"), icon=":material/badge:")
+            st.html(f'<div class="q-hint">{t("Students: use the Roll No your school gave you")}</div>')
+            password = st.text_input(t("Password"), type="password", max_chars=200, icon=":material/lock:")
             remember = st.checkbox(t("Remember me for {n} days", n=REMEMBER_DAYS), help=t("Do not use this on a shared computer."))
             sent = st.form_submit_button(t("Continue"), type="primary", width="stretch")
         if sent:
@@ -3367,7 +3664,7 @@ def auth_forms(ss, mode):
 # ------------------------------------------------------------------ student screens
 def live_quizzes(user):
     """Papers this student can see, each with a group: open, done, upcoming or missed."""
-    found = rows("""SELECT q.*, c.title AS category, c.icon, c.classes AS cat_classes, c.students AS cat_students, COALESCE(b.n,0) AS bank, COALESCE(p.n,0) AS plays,
+    found = rows("""SELECT q.*, c.title AS category, c.icon, c.image, c.classes AS cat_classes, c.students AS cat_students, COALESCE(b.n,0) AS bank, COALESCE(p.n,0) AS plays,
                     COALESCE(b.own,0) AS own, COALESCE(b.plain,0) AS plain, COALESCE(b.typed,0) AS typed, COALESCE(b.short,0) AS short
                     FROM quizzes q JOIN categories c ON c.id=q.category_id
                     LEFT JOIN (SELECT quiz_id, COUNT(*) AS n, SUM(points) AS own, SUM(CASE WHEN points>0 THEN 0 ELSE 1 END) AS plain,
@@ -3448,6 +3745,12 @@ def start_box(user, q):
 def quiz_cards(user, quizzes, where):
     if not quizzes:
         st.html('<div class="q-empty">' + t("No quizzes here right now.") + "</div>")
+        return
+    with st.container(key=f"grid_{where}"):
+        quiz_grid(user, quizzes, where)
+
+
+def quiz_grid(user, quizzes, where):
     for q in quizzes:
         with st.container(border=True, key=f"card_{where}_{q['id']}"):
             facts = [q["category"], t(q["test_type"]), t("{n} questions", n=q["question_count"] or q["bank"]), t("{n} min", n=q["minutes"])]
@@ -3462,7 +3765,7 @@ def quiz_cards(user, quizzes, where):
             best = f'<div class="q-meta">{t("Best score: {score}", score="<b>" + format(q["best"], "g") + "%</b>")}{grade_tag(q["best"])}</div>' if q["best"] is not None else \
                 f'<div class="q-meta">{t(WAITING)}</div>' if q["used"] else ""
             last = f'<span class="q-tag q-Hard">{t("Closes soon")}</span>' if q["group"] == "open" and 0 < q["closes"] - now() < 86400 else ""
-            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"])}">{esc(q["icon"])}</div><div><div class="q-name">{iso(esc(q["title"]))}'
+            st.html(f'<div class="q-head">{tile(q["category"], q["icon"], q["image"])}<div><div class="q-name">{iso(esc(q["title"]))}'
                     f'<span class="q-tag q-{q["difficulty"]}">{t(q["difficulty"])}</span>{last}</div>'
                     f'<div class="q-meta">{facts_html(facts)}</div>{best}</div></div>')
             if q["group"] == "open":
@@ -3491,7 +3794,7 @@ def start_practice(user, quiz_id=None):
         flash(t("No mistakes to practise. Well done!"))
         return
     random.shuffle(pool)
-    go("practice", practice={"qs": pool[:20], "i": 0, "pick": None, "good": 0})
+    go("practice", practice={"qs": pool[:20], "i": 0, "pick": None, "good": 0, "marks": []})
 
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -3506,26 +3809,91 @@ def study_days(uid):
 
 
 def hero(user, stats):
-    """The top of Home: name, level and the days of this week."""
+    """The student's level and the days of this week."""
     level, percent, missing = level_of(stats["xp"])
     done, streak = study_days(user["id"]), live_streak(user)
     week = "".join(f'<span class="{"q-on" if n in done else ""} {"q-now" if n == today().weekday() else ""}" title="{t(day)}">{t(day)[0]}</span>'
                    for n, day in enumerate(WEEKDAYS))
-    st.html(f'<div class="q-hero"><div><h2>{t("Hello, {name}!", name=esc(user["name"].split()[0]))}</h2>'
-            f'<div class="q-line"><b>{t("Level {n}", n=level)}</b><span>{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
+    st.html(f'<div class="q-hero"><div><h2>{t("Level {n}", n=level)}</h2>'
+            f'<div class="q-line"><span>{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
             f'<div class="q-bar"><i style="width:{percent}%"></i></div><div class="q-week">{week}</div>'
             f'<small>{t("{n} day streak", n=streak) if streak else t("Take a quiz today to start a streak.")}</small></div>{people_html("q-crew", 2)}</div>')
 
 
+def chips(user, stats):
+    return (f'<div class="q-chips"><span>{ico("star")}<b>{stats["xp"]:,}</b> XP</span>'
+            f'<span class="q-pink" title="{t("Day streak")}">{ico("favorite")}<b>{live_streak(user)}</b> {t("day")}</span>'
+            f'<span title="{t("Coins")}">{ico("paid")}<b>{stats["coins"]:,}</b></span></div>')
+
+
+def rank_card(user):
+    """The place in the (first) class by all XP. Returns the board of the class."""
+    group = (split_classes(user["class_name"]) or [""])[0] if user["role"] == "student" else ""
+    board = leaderboard("All Time", group)
+    if teacher_classes(user):
+        board = [{**b, "rank": n} for n, b in enumerate((b for b in board if may_see_student(user, b)), 1)]
+    size = one("SELECT COUNT(*) AS n FROM users WHERE role='student' AND banned=0 AND (?='' OR ? || class_name || ? LIKE ? ESCAPE '!')", group, CLASS_SEP,
+               CLASS_SEP, "%" + re.sub(r"([!%_])", r"!\1", CLASS_SEP + group + CLASS_SEP) + "%")["n"]
+    place = next((n for n, b in enumerate(board) if b["id"] == user["id"]), None)
+    if place is None:
+        text, percent = t("Earn XP in a quiz and your place shows here."), 0
+    elif place:
+        gap, percent = board[place - 1]["xp"] - board[place]["xp"] + 1, 100 * board[place]["xp"] / board[place - 1]["xp"]
+        text = t("{xp} XP to overtake {name}", xp=f"{gap:,}", name=esc(board[place - 1]["name"].split()[0]))
+    else:
+        text, percent = t("You are in first place. Keep going!"), 100
+    with st.container(border=True, key="card_rank"):
+        st.html(f'<div class="q-meta"><b>{t("Class rank")}</b> {iso(esc(group))}</div><div class="q-rank"><b>#{place + 1 if place is not None else "?"}</b> '
+                f'<span>{t("of {n} students", n=size)}</span></div><div class="q-bar"><i style="width:{percent:.0f}%"></i></div><div class="q-meta">{text}</div>')
+    return board
+
+
+def recent_box(user):
+    found = rows("""SELECT r.quiz_title, r.marks, r.total_marks, r.score, r.waiting, r.submitted_at, r.test_type, c.title AS category, c.icon, c.image
+                    FROM results r LEFT JOIN categories c ON c.id=r.category_id WHERE r.user_id=? ORDER BY r.submitted_at DESC LIMIT 3""", user["id"])
+    with st.container(border=True, key="card_recent"):
+        with st.container(key="row_recent"):
+            a, b = st.columns(2)
+            a.subheader(t("Recent quizzes"))
+            b.button(t("History") + " :material/chevron_right:", key="history", type="tertiary", on_click=go, args=("profile",),
+                     kwargs={"profile_view": "results"})
+        lines = ""
+        for x in found:
+            kind = "q-F" if x["score"] < 40 else "q-Medium" if x["score"] < 70 else "q-Easy"
+            got = f'<span class="q-tag q-Medium">{t(WAITING)}</span>' if x["waiting"] else \
+                f'<b class="q-got {kind}">{iso(num(x["marks"]) + "/" + num(x["total_marks"]))}</b>'
+            lines += (f'<div class="q-item">{tile(x["category"] or "", x["icon"] or "📘", x["image"] or "")}<div><b>{iso(esc(x["quiz_title"]))}</b>'
+                      f'<small>{facts_html(filter(None, [x["category"], t("Practice") if x["test_type"] == PRACTICE else "", date_text(x["submitted_at"])]))}</small></div>{got}</div>')
+        st.html(lines or f'<div class="q-empty">{t("You have not taken a quiz yet.")}</div>')
+
+
+def top_box(user, board):
+    with st.container(border=True, key="card_top"):
+        with st.container(key="row_top"):
+            a, b = st.columns(2)
+            a.subheader(t("Top of your class"))
+            b.button(t("Full board") + " :material/chevron_right:", key="full_board", type="tertiary", on_click=go, args=("board",))
+        listed = board[:3] + [b for b in board[3:] if b["id"] == user["id"]]
+        faces = faces_of([b["id"] for b in listed])
+        st.html("".join(f'<div class="q-item {"q-mine" if b["id"] == user["id"] else ""}"><i class="q-no q-no{b["rank"] if b["rank"] < 4 else 4}">{b["rank"]}</i>'
+                        f'{avatar(b["name"], faces.get(b["id"]))}<div><b>{t("{name} (You)", name=esc(b["name"])) if b["id"] == user["id"] else iso(esc(b["name"]))}</b></div>'
+                        f'<b class="q-xp">{iso(format(b["xp"], ",") + " XP")}</b></div>' for b in listed)
+                or f'<div class="q-empty">{t("No XP earned yet. Be the first!")}</div>')
+
+
 def home_page(user):
+    s, streak = user_stats(user["id"]), live_streak(user)
+    st.session_state.bar = s  # the top bar shows the same numbers
+    line = (t("Take a quiz today to start a streak.") if not streak else
+            t("You are on a {n} day streak. You did your quiz today, well done!", n=streak) if user["last_day"] == str(today()) else
+            t("You are on a {n} day streak. One quiz today keeps it alive.", n=streak))
     with st.container(key="row_lang"):
         left, right = st.columns([5, 2])
         with left:
-            brand_bar()
+            st.html(f'<div class="q-top q-phone">{logo(34)}<div>Qwiz<em>ly</em></div></div><div class="q-hello"><h2>{t("Salam, {name}!", name=esc(user["name"].split()[0]))}</h2><p>{line}</p></div>')
         with right:
             lang_button("lang_home", user)
-    s = user_stats(user["id"])
-    hero(user, s)
+    st.html(f'<div class="q-phone">{chips(user, s)}</div>')
     if st.session_state.get("show_roll"):
         st.success(t("Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.", roll=md(user["roll_no"])))
     notes = notices_html(user)
@@ -3541,6 +3909,13 @@ def home_page(user):
         st.warning(t("Your quiz **{paper}** is still running.", paper=md(a["quiz_title"])))
         st.button(t("Resume quiz"), key="cta_resume", type="primary", width="stretch", on_click=play,
                   args=(user["id"], a["quiz_id"]))
+    with st.container(key="duo_first"):
+        left, right = st.columns([3, 1])
+        with left:
+            if not daily_card(user):
+                hero(user, s)
+        with right:
+            board = rank_card(user)
     quizzes = live_quizzes(user)
     # papers not tried yet come first, and of these the one that closes first
     ready = sorted((q for q in quizzes if q["group"] == "open" and q["test_type"] != PRACTICE), key=lambda q: (q["used"] > 0, q["closes"] or 1 << 60))
@@ -3548,23 +3923,31 @@ def home_page(user):
     if fresh and not a:
         st.subheader(t("Your next test"))
         quiz_cards(user, fresh[:1], "next")
-    daily_card(user)
-    shortcuts(user, s, any(shelf(q) == "practice" for q in quizzes))
-    st.subheader(t("Categories"))
+    with st.container(key="row_subjects"):
+        x, y = st.columns(2)
+        x.subheader(t("Your subjects"), anchor=False)
+        y.button(t("See all") + " :material/chevron_right:", key="all_quizzes", type="tertiary", on_click=go, args=("quizzes",),
+                 kwargs={"cat_filter": "All"})
     cats = [c for c in rows("SELECT * FROM categories WHERE active=1 ORDER BY sort_order, title")
             if user["role"] != "student" or in_audience(c["classes"], c["students"], user)]
-    for i in range(0, len(cats), 3):
-        with st.container(key=f"row_cats{i}"):
-            for col, c in zip(st.columns(3), cats[i:i + 3]):
-                with col, st.container(key=f"tile_{c['id']}"):
-                    icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
-                    st.html(f'<div class="q-tile {tint(c["title"])}">{icon}</div>')
-                    st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
-                              kwargs={"cat_filter": c["title"]})
-                    papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming" and q["test_type"] != PRACTICE]
-                    done = sum(q["used"] > 0 for q in papers)
-                    st.html(f'<div class="q-part"><div class="q-bar"><i style="width:{100 * done / max(1, len(papers)):.0f}%"></i></div>'
-                            f'<div class="q-meta">{t("{n} of {total} done", n=done, total=len(papers)) if papers else t("No papers yet")}</div></div>')
+    with st.container(key="grid_subjects"):
+        for c in cats:
+            papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming" and q["test_type"] != PRACTICE]
+            done = sum(q["used"] > 0 for q in papers)
+            percent = f"{100 * done / max(1, len(papers)):.0f}%"
+            with st.container(border=True, key=f"card_subject_{c['id']}"):
+                st.html(f'{tile(c["title"], c["icon"], c["image"])}<div class="q-name">{iso(esc(c["title"]))}</div>'
+                        f'<div class="q-meta">{t("{n} of {total} done", n=done, total=len(papers)) if papers else t("No papers yet")}</div>'
+                        f'<div class="q-part {tint(c["title"])}"><div class="q-bar"><i style="width:{percent}"></i></div><b>{iso(percent)}</b></div>')
+                st.button(t("See papers") if done == len(papers) else t("Continue") if done else t("Start"), key=f"cat_{c['id']}", width="stretch",
+                          type="secondary" if done == len(papers) else "primary", on_click=go, args=("quizzes",), kwargs={"cat_filter": c["title"]})
+    shortcuts(user, s, any(shelf(q) == "practice" for q in quizzes))
+    with st.container(key="duo_last"):
+        left, right = st.columns([7, 3])
+        with left:
+            recent_box(user)
+        with right:
+            top_box(user, board)
     others = [q for q in ready if a or q not in fresh[:1]]
     st.subheader(t("More quizzes"))
     quiz_cards(user, others[:4], "home")
@@ -3636,7 +4019,7 @@ def show_timer(deadline, last_look):
     left = deadline - now()
     if left <= 0 or (left <= 29 and not last_look):
         st.rerun()  # the full run submits when time is over, or plans the last look
-    st.html(f'''<div class="q-line"><span>{t("Time left")}</span><span class="q-time {"q-low" if left < 60 else ""}" role="timer">{clock(left)}</span></div>
+    st.html(f'''<div class="q-chips q-clock"><span>{ico("schedule")}<b class="q-time {"q-low" if left < 60 else ""}" role="timer">{clock(left)}</b> <em>{t("Time left")}</em></span></div>
 <div aria-hidden="true"><script>(() => {{ const end = Date.now() + {left} * 1000; clearInterval(window.qwizlyTimer);
 window.qwizlyTimer = setInterval(() => {{ const box = document.querySelector(".q-time"); if (!box) return;
 const s = Math.max(0, Math.round((end - Date.now()) / 1000));
@@ -3729,6 +4112,70 @@ def text_answer(uid, a, i):
     return key
 
 
+def quiz_bar(label, title, states, at, key, on_quit, right):
+    """The top of every quiz screen: a quit button, one piece of the bar for each question, and what `right` draws.
+
+    states: "on" answered, "good" or "bad" checked, "flag" marked for later, "" open."""
+    with st.container(key="row_qbar"):
+        a, b, c = st.columns([1, 4, 1])
+        quit_now = a.button(t("Quit"), key=key, icon=":material/close:", on_click=on_quit)
+        pieces = "".join(f'<i class="{"q-" + x if x else ""}{" q-now" if n == at else ""}"></i>' for n, x in enumerate(states))
+        b.html(f'<div class="q-line"><span>{label}</span><span class="q-meta">{title}</span></div><div class="q-seg" aria-hidden="true">{pieces}</div>')
+        with c:
+            right()
+    return quit_now
+
+
+def option_buttons(q, picked, key, action, args=(), checked=False):
+    """The options A to E, two in a row when there is place. After the check they show what is right and what is wrong."""
+    with st.container(key=f"opts_{'one' if any(len(o) > 40 for o in q['o']) else 'two'}_{key}"):
+        for n, option in enumerate(q["o"]):
+            text = f"**{LETTERS[n]}** {iso(md(option))}"
+            if checked:
+                state = "good" if n == q["c"] else "bad" if n == picked else "none"
+                st.button(text + {"good": " :material/check_circle:", "bad": " :material/cancel:", "none": ""}[state], key=f"opt_{state}_{key}_{n}", width="stretch",
+                          disabled=True)
+            else:
+                st.button(text + (" :material/check_circle:" if picked == n else ""), key=f"opt_{key}_{n}", width="stretch",
+                          type="primary" if picked == n else "secondary", on_click=action, args=(*args, n))
+
+
+def right_text(d):
+    return " / ".join(d["o"]) if d.get("k") in ("blank", "short") else d["o"][d["c"]]
+
+
+def checked_text(q, picked):
+    """Right or wrong, the right answer and the explanation, under the options."""
+    good = is_right({**q, "a": picked})
+    right = "" if good else t("The right answer is {answer}.", answer=esc(right_text(q)))
+    why = f'<div>{t("Explanation")}: {iso(esc(q["e"]))}</div>' if q["e"] else ""
+    st.html(f'<div class="q-told {"q-good" if good else "q-bad"}" role="status"><b>{t("Correct!") if good else t("Not yet.")}</b> {right}{why}</div>')
+
+
+def combo_of(rights):
+    """The longest row of right answers, and the row at the end."""
+    best = row = 0
+    for x in rights:
+        row = row + 1 if x else 0
+        best = max(best, row)
+    return best, row
+
+
+def paper_tags(a, q, combo=0):
+    """Subject, level and marks above the question. Read once for each attempt, not for each tap."""
+    ss = st.session_state
+    if ss.get("tags_of", ("",))[0] != a["id"]:
+        x = one("SELECT q.difficulty, c.title, c.icon FROM quizzes q JOIN categories c ON c.id=q.category_id WHERE q.id=?", a["quiz_id"]) or {}
+        ss.tags_of = (a["id"], x)
+    x = ss.tags_of[1]
+    out = (f'<span class="{tint(x["title"])}">{ico(SUBJECT_ICONS.get(x["icon"], "menu_book"))}{iso(esc(x["title"]))}</span><span>{t(x["difficulty"])}</span>' if x else "")
+    if q.get("p"):
+        out += f'<span>{points_text(q["p"])}</span>'
+    if combo > 1:
+        out += f'<span class="q-combo">{ico("bolt")}{t("{n} in a row", n=combo)}</span>'
+    st.html(f'<div class="q-tags">{out}</div>')
+
+
 def play_page(user):
     a = st.session_state.pop("sheet_now", None)
     a = a if a and a["user_id"] == user["id"] else open_attempt(user["id"])
@@ -3742,49 +4189,96 @@ def play_page(user):
     total = len(a["questions"])
     i = min(max(st.session_state.get("q_index", 0), 0), total - 1)
     st.session_state.q_index = i
-    q = a["questions"][i]
-    st.html(f'<div class="q-name">{iso(esc(a["quiz_title"]))}</div>')
-    timer(a["deadline"])
-    st.html(f'<div class="q-line"><span>{t("{n} of {total}", n=i + 1, total=total)}</span></div>' +
-            (bubbles(a, i) if total <= 40 else f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>'))
-    worth = f'<div class="q-meta">{points_text(q["p"])}</div>' if q.get("p") else ""
-    st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>{worth}')
-    typed = text_answer(user["id"], a, i) if q.get("k") in ("blank", "short") else ""
-    for n, option in enumerate([] if typed else q["o"]):
-        chosen = a["answers"][i] == n
-        st.button(f"**{'✓' if chosen else LETTERS[n]}** {iso(md(option))}", key=f"opt_{i}_{n}", width="stretch",
-                  type="primary" if chosen else "secondary", on_click=save_answer, args=(user["id"], a["id"], i, n))
-    left = sum(x is None for x in a["answers"])
-    flagged = i in a["flags"]
-    with st.container(key="row_tools"):
-        x, y = st.columns(2)
-        x.button(t(":material/bookmark_remove: Remove mark" if flagged else ":material/bookmark_add: Mark for later"), key="flag", type="tertiary",
-                 width="stretch", on_click=flag_question, args=(user["id"], a["id"], i))
-        y.button(t(":material/backspace: Clear answer"), key="clear", type="tertiary", width="stretch", disabled=a["answers"][i] is None,
-                 on_click=clear_text if typed else save_answer, args=(user["id"], a["id"], i, typed or None))
-    with st.container(key="row_move"):
-        back, ahead = st.columns(2)
-        back.button(t("← Previous"), width="stretch", disabled=i == 0, on_click=move, args=(-1,))
-        if i < total - 1:
-            ahead.button(t("Next →"), key="cta_next", type="primary", width="stretch", on_click=move, args=(1,))
-        elif ahead.button(t("Finish quiz"), key="cta_submit", type="primary", width="stretch"):
-            finish_dialog(user["id"], a)
-    if may_leave(a):
-        st.button(t("Leave this quiz without a result"), key="leave_quiz", type="tertiary", on_click=leave_quiz, args=(user["id"], a["id"]))
-    marks = "".join(f".st-key-pal_{n} button{{border-color:#F97316!important;border-style:dashed!important}}" for n in a["flags"])
-    st.html(f"<style>.st-key-pal_{i} button{{outline:3px solid #F97316;outline-offset:2px}}{marks}</style>")
-    with st.expander(t("All questions ({n} of {total} answered, {marked} marked)" if a["flags"] else "All questions ({n} of {total} answered)",
-                       n=total - left, total=total, marked=len(a["flags"]))):
-        st.caption(t("Filled: answered. Dashed orange: marked for later."))
-        with st.container(key="nums_play"):
-            for n, col in enumerate(st.columns(total)):
-                col.button(str(n + 1), key=f"pal_{n}", width="stretch",
-                           type="secondary" if a["answers"][n] is None else "primary", on_click=go, args=("play",),
-                           kwargs={"q_index": n})
-        if i < total - 1 and st.button(t("Finish early"), key="finish_early"):
-            finish_dialog(user["id"], a)
+    q, picked, uid = a["questions"][i], a["answers"][i], user["id"]
+    rights = {n: is_right({**a["questions"][n], "a": a["answers"][n]}) for n in a["checked"]}
+    states = [("good" if rights[n] else "bad") if n in rights else "on" if x is not None else "flag" if n in a["flags"] else ""
+              for n, x in enumerate(a["answers"])]
+    combo = combo_of(rights.values())[1]
+
+    def right_side():
+        if a["can_check"]:
+            left = max(0, HEARTS - sum(not x for x in rights.values()))
+            st.html(f'<div class="q-chips q-hearts" role="img" aria-label="{t("{n} hearts left", n=left)}"><span>' +
+                    "".join(f'<i class="{"" if n < left else "q-gone"}">{ico("favorite")}</i>' for n in range(HEARTS)) + "</span></div>")
+        timer(a["deadline"])
+    if quiz_bar(t("Question {n} of {total}", n=i + 1, total=total), iso(esc(a["quiz_title"])), states, i, "quit_quiz", None, right_side):
+        (quit_dialog if may_leave(a) else finish_dialog)(uid, a)
+    checked, last, typed = i in rights, i == total - 1, ""
+    with st.container(border=True, key="card_ask"):
+        paper_tags(a, q, combo)
+        st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>')
+        if q.get("k") not in ("blank", "short"):
+            option_buttons(q, picked, str(i), save_answer, (uid, a["id"], i), checked)
+        elif checked:
+            st.html(f'<div class="q-opt q-typed">{iso(esc(picked))} <b>{t("(your answer)")}</b></div>')
+        else:
+            typed = text_answer(uid, a, i)
+        if checked:
+            checked_text(q, picked)
+        else:
+            with st.container(key="row_tools"):
+                x, y = st.columns(2)
+                x.button(t(":material/bookmark_remove: Remove mark" if i in a["flags"] else ":material/bookmark_add: Mark for later"), key="flag", type="tertiary",
+                         width="stretch", on_click=flag_question, args=(uid, a["id"], i))
+                y.button(t(":material/backspace: Clear answer"), key="clear", type="tertiary", width="stretch", disabled=picked is None,
+                         on_click=clear_text if typed else save_answer, args=(uid, a["id"], i, typed or None))
+        with st.container(key="row_move"):
+            back, ahead = st.columns(2)
+            if a["can_check"] and not checked:
+                if not last:
+                    back.button(t("Skip question"), key="skip", icon=":material/skip_next:", width="stretch", on_click=move, args=(1,))
+                elif back.button(t("Finish quiz"), key="cta_submit", width="stretch"):
+                    finish_dialog(uid, a)
+                ahead.button(t("Check answer"), key="cta_check", type="primary", width="stretch", disabled=picked is None and not typed, on_click=check_answer,
+                             args=(uid, a["id"], i, typed))
+            else:
+                back.button(t("← Previous"), key="back", width="stretch", disabled=i == 0, on_click=move, args=(-1,))
+                if not last:
+                    ahead.button(t("Next →"), key="cta_next", type="primary", width="stretch", on_click=move, args=(1,))
+                elif ahead.button(t("Finish quiz"), key="cta_submit", type="primary", width="stretch"):
+                    finish_dialog(uid, a)
+    number_buttons(uid, a, i, states)
     if a["watch"]:
         watch_page(a["id"])
+
+
+def number_buttons(uid, a, i, states):
+    """One button for each question, to jump there. A long paper folds them away."""
+    total, done = len(states), sum(x is not None for x in a["answers"])
+    look = {"good": "background:#DDF8E6!important;border-color:#8FE0AC!important;color:#166534!important",
+            "bad": "background:#FFE5E5!important;border-color:#FFB3B3!important;color:#B42323!important",
+            "on": "background:#EBE5FF!important;border-color:#B5A5FF!important;color:#4526CC!important"}
+    css = "".join(f".stApp .st-key-pal_{n} button{{{look[x]}}}" for n, x in enumerate(states) if x in look)
+    css += "".join(f".stApp .st-key-pal_{n} button{{border:2px dashed #E08A00!important}}" for n in a["flags"])
+    st.html(f"<style>{css}.stApp .st-key-pal_{i} button{{background:#5B3DF5!important;border-color:#5B3DF5!important}}.stApp .st-key-pal_{i} button p{{color:#fff!important}}</style>")
+    label = t("All questions ({n} of {total} answered, {marked} marked)" if a["flags"] else "All questions ({n} of {total} answered)", n=done, total=total,
+              marked=len(a["flags"]))
+    with st.expander(label) if total > 30 else st.container(key="numbers"):
+        if total <= 30:
+            st.caption(label)
+        with st.container(key="nums_play"):
+            for n, col in enumerate(st.columns(total)):
+                col.button(str(n + 1), key=f"pal_{n}", width="stretch", on_click=go, args=("play",), kwargs={"q_index": n})
+        if a["flags"]:
+            st.caption(t("Dashed orange: marked for later."))
+        if i < total - 1 and st.button(t("Finish early"), key="finish_early", type="tertiary"):
+            finish_dialog(uid, a)
+
+
+def quit_dialog(uid, a):
+    st.dialog(t("Leave this quiz?"))(quit_box)(uid, a)
+
+
+def quit_box(uid, a):
+    begun = any(x is not None for x in a["answers"])
+    st.write(t("You can leave a practice paper at any time. Your answers are not kept.") if a["test_type"] == PRACTICE else
+             t("You have not answered yet, so it does not count as an attempt. You can do this only once for each paper."))
+    if begun and st.button(t("Finish and see my result"), key="cta_quit_finish", type="primary", width="stretch"):
+        submit_quiz(uid)
+        st.rerun()
+    if st.button(t("Leave without a result"), key="leave_quiz", width="stretch"):
+        leave_quiz(uid, a["id"])
+        st.rerun()
 
 
 def finish_dialog(uid, a):
@@ -3819,34 +4313,37 @@ def practice_page(user):
         st.button(t("Practise again"), type="primary", width="stretch", on_click=start_practice, args=(user,))
         st.button(t("Go to Home"), width="stretch", on_click=go, args=("home",))
         return
-    q, pick = p["qs"][p["i"]], p["pick"]
-    st.html(f'<div class="q-line"><span>{t("Practice: {n} of {total}", n=p["i"] + 1, total=total)}</span><span>{t("{n} right", n=p["good"])}</span></div>'
-            f'<div class="q-bar"><i style="width:{100 * (p["i"] + (pick is not None)) / total}%"></i></div>')
-    st.caption(t("No timer, no marks and no XP. Just learn from your mistakes."))
-    if pick is None:
+    q, pick, i = p["qs"][p["i"]], p["pick"], p["i"]
+    states = [("good" if x else "bad") for x in p["marks"]] + [""] * (total - len(p["marks"]))
+    quiz_bar(t("Practice: {n} of {total}", n=i + 1, total=total), t("Practise my mistakes"), states, i, "stop_practice", lambda: go("home"),
+             lambda: st.html(f'<div class="q-chips"><span>{ico("check_circle")}{t("{n} right", n=p["good"])}</span></div>'))
+    with st.container(border=True, key="card_ask"):
+        combo = combo_of(p["marks"])[1]
+        if combo > 1:
+            st.html(f'<div class="q-tags"><span class="q-combo">{ico("bolt")}{t("{n} in a row", n=combo)}</span></div>')
         st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>')
-        if q.get("k") == "blank":
-            with st.form(f"practice_{p['i']}"):
-                typed = st.text_input(t("Your answer"), max_chars=ANSWER_MAX, autocomplete="off", key=f"ptext_{p['i']}")
-                if st.form_submit_button(t("Check my answer"), type="primary", width="stretch") and typed.strip():
+        if q.get("k") != "blank":
+            option_buttons(q, pick, f"p{i}", practice_pick, checked=pick is not None)
+        elif pick is not None:
+            st.html(f'<div class="q-opt q-typed">{iso(esc(pick))} <b>{t("(your answer)")}</b></div>')
+        else:
+            with st.form(f"practice_{i}"):
+                typed = st.text_input(t("Your answer"), max_chars=ANSWER_MAX, autocomplete="off", key=f"ptext_{i}")
+                if st.form_submit_button(t("Check answer"), type="primary", width="stretch") and typed.strip():
                     practice_pick(typed.strip())
                     st.rerun()
-        for n, option in enumerate([] if q.get("k") == "blank" else q["o"]):
-            st.button(f"**{LETTERS[n]}** {iso(md(option))}", key=f"opt_p{p['i']}_{n}", width="stretch", on_click=practice_pick, args=(n,))
-    else:
-        good = is_right({**q, "a": pick})
-        (st.success if good else st.error)(t("Correct!") if good else t(
-            "Not yet. The right answer is {answer}.", answer=md(answer_text(q.get("k", "mcq"), q["o"], q["c"]).rstrip(";"))))
-        st.html(review_html([{**q, "a": pick}], p["i"] + 1))
-        st.button(t("Next →"), key="cta_practice", type="primary", width="stretch", on_click=practice_next)
-    st.button(t("Stop practice"), key="stop_practice", type="tertiary", on_click=go, args=("home",))
+        if pick is not None:
+            checked_text(q, pick)
+            st.button(t("Next →"), key="cta_practice", type="primary", width="stretch", on_click=practice_next)
+    st.caption(t("No timer, no marks and no XP. Just learn from your mistakes."))
 
 
 def practice_pick(n):
     p = st.session_state.practice
     if p["pick"] is None:
         p["pick"] = n
-        p["good"] += is_right({**p["qs"][p["i"]], "a": n})
+        p["marks"].append(is_right({**p["qs"][p["i"]], "a": n}))
+        p["good"] = sum(p["marks"])
 
 
 def practice_next():
@@ -3854,69 +4351,108 @@ def practice_next():
     p["i"], p["pick"] = p["i"] + 1, None
 
 
+CONFETTI = "".join(f'<i style="left:{x}%;top:{y}px;background:{c};border-radius:{b};--r:{turn}deg"></i>' for x, y, c, b, turn in (
+    (3, 96, "#7C5CFF", "3px", 45), (8, 14, "#FFB020", "3px", 15), (15, 66, "#FF6FB1", "3px", -12), (23, 20, "#38BDF8", "50%", 0), (33, 2, "#2DC56D", "3px", 28),
+    (69, 4, "#38BDF8", "3px", 12), (78, 40, "#FF6FB1", "50%", 0), (88, 10, "#2DC56D", "3px", -25), (94, 62, "#7C5CFF", "50%", 0), (97, 112, "#FFB020", "3px", 16)))
+
+
 def result_page(user):
     r = one("SELECT * FROM results WHERE id=? AND user_id=?", st.session_state.get("result_id", ""), user["id"])
     if not r:
         go("home")
         st.rerun()
-    score = r["score"]
+    score, wait = r["score"], r["waiting"] > 0
     shown = f"{score:g}%"
-    title = (t("Excellent!") if score > BADGE_ABOVE else t("Well done!") if score >= 60 else
-             t("Good try!") if score >= 40 else t("Keep practising!"))
-    attempt = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=? AND submitted_at<=?",
-                  user["id"], r["quiz_id"], r["submitted_at"])["n"]
+    others = rows("SELECT score, submitted_at FROM results WHERE user_id=? AND quiz_id=? AND id<>? AND submitted_at<=? AND waiting=0", user["id"], r["quiz_id"], r["id"],
+                  r["submitted_at"])
     quiz = next((q for q in live_quizzes(user) if q["id"] == r["quiz_id"]), None)
     limit = quiz["max_attempts"] if quiz else 0
-    tries = t("Attempt {n} of {total}" if limit else "Attempt {n}", n=attempt, total=limit)
-    wait = r["waiting"] > 0
-    if wait:
-        title = t("Well done, you finished!")
-    if r["timed_out"]:
-        title = t("Time ran out. Your answers were saved.")
+    attempt = one("SELECT COUNT(*) AS n FROM results WHERE user_id=? AND quiz_id=? AND submitted_at<=?", user["id"], r["quiz_id"], r["submitted_at"])["n"]
+    title = (t("Time ran out. Your answers were saved.") if r["timed_out"] else t("Well done, you finished!") if wait else
+             t("Quiz complete — shabash!") if score >= 60 else t("Good try!") if score >= 40 else t("Keep practising!"))
+    cheer = score >= 60 and not wait and not r["timed_out"]
+    falling = " q-fall" if st.session_state.pop("party", False) else ""
+    urdu_line = '<div class="q-nast" lang="ur" dir="rtl">شاباش! آپ نے بہت اچھا کیا</div>' if cheer and not urdu() else ""
+    facts = [t("{type} test", type=t(r["test_type"])), t("Attempt {n} of {total}" if limit else "Attempt {n}", n=attempt, total=limit), date_text(r["submitted_at"])]
+    st.html(f'<div class="q-party{falling}">{CONFETTI if cheer else ""}<span class="q-pill">{iso(esc(r["quiz_title"]))}</span><h2>{title}</h2>{urdu_line}'
+            f'<div class="q-meta">{facts_html(facts)}</div></div>')
+    detail = json.loads(r["detail"])
+    answers_open = bool(detail) and review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
+    with st.container(key="duo_result"):
+        left, right = st.columns([2, 3])
+        with left, st.container(border=True, key="card_score"):
+            score_card(r, detail if answers_open else [], bool(others) and score > max(x["score"] for x in others) and not wait)
+        with right, st.container(border=True, key="card_answers"):
+            if answers_open:
+                answer_list(r, detail)
+            else:
+                st.subheader(t("Answer review"))
+                st.info(t("The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed.") if not detail else
+                        t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
+                        t("You can review the answers after your last attempt, or when the paper closes."))
+    again = bool(quiz) and quiz["group"] == "open"
+    with st.container(key="acts_result"):
+        if again and st.button(t(":material/replay: Play again"), key="again", type="primary"):
+            start_dialog(user, quiz)
+        if answers_open:
+            st.button(t("Review answers"), key="review", type="secondary" if again else "primary", on_click=go, args=("review",))
+            if r["wrong"] or r["skipped"]:
+                st.button(t(":material/fitness_center: Practise the questions I missed"), on_click=start_practice, args=(user, r["quiz_id"]))
+        text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
+        if not wait:
+            st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text))
+        st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html", "text/html")
+        if earns_certificate(r):
+            st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
+                               file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate")
+        st.button(t("Go to Home"), on_click=go, args=("home",))
+    notes_after_quiz(user, r, answers_open)
+
+
+def score_card(r, detail, best):
+    """The left card: the ring with the score and four small boxes."""
+    score, wait = r["score"], r["waiting"] > 0
+    colour = "#2DC56D" if score >= 60 else "#FFB020" if score >= 40 else "#FF5A5F"
+    marks = t("{n} / {total} marks", n=num(r["marks"]), total=num(r["total_marks"]))
     later = t("Your teacher will mark {n} short answer. Come back later to see your result." if r["waiting"] == 1 else
               "Your teacher will mark {n} short answers. Come back later to see your result.", n=r["waiting"])
-    if st.session_state.pop("party", False) and score > BADGE_ABOVE and not wait:
-        st.balloons()
-    st.html(f'<div class="q-mid">{TROPHY if score >= 60 and not wait else ""}'
-            f'<div class="q-big">{title}</div><div class="q-meta">{iso(esc(r["quiz_title"]))}</div>'
-            f'<div class="q-meta">{facts_html([t("{type} test", type=t(r["test_type"])), tries, date_text(r["submitted_at"])])}</div>'
-            + (f'<div class="q-name" style="margin-top:12px"><span class="q-tag q-Medium">{t(WAITING)}</span></div>'
-               f'<div class="q-body">{later}</div>'
-               f'<div class="q-meta">{t("Marks so far: {n} of {total}", n=num(r["marks"]), total=num(r["total_marks"]))}</div>' if wait else
-               f'<div class="q-ring" style="background:conic-gradient(#22C55E {score}%,#E4E3F8 0)"><div>{shown}</div></div>'
-               f'<div class="q-name">{t("{n} / {total} marks", n=num(r["marks"]), total=num(r["total_marks"]))}{grade_tag(score)}{pass_tag(r)}</div>')
-            + (f'<span class="q-badge">{t("Top Performer!")}</span>' if score > BADGE_ABOVE and not wait else "") + "</div>")
-    items = [(t("Correct"), r["correct"]), (t("Wrong"), r["wrong"]), (t("Time"), clock(r["seconds"])), ("XP", f"+{r['xp']}")]
-    if r["skipped"]:
-        items.insert(2, (t("Skipped"), r["skipped"]))
-    if wait:
-        items.insert(2, (t("To be marked"), r["waiting"]))
-    stats_row(items)
-    st.caption(md(xp_note_text(r["xp_note"])))
-    answers_open = r["detail"] != "[]" and review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
-    if answers_open:
-        st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
-        if r["wrong"] or r["skipped"]:
-            st.button(t(":material/fitness_center: Practise the questions I missed"), width="stretch", on_click=start_practice,
-                      args=(user, r["quiz_id"]))
-    elif r["detail"] == "[]":
-        st.info(t("The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed."))
-    else:
-        st.info(t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
-                t("You can review the answers after your last attempt, or when the paper closes."))
-    text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly{' and earned ' + str(r['xp']) + ' XP' if r['xp'] else ''}! Learn. Play. Win."
-    if not wait:
-        st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
-    st.download_button(t(":material/print: Download result card"), result_card(r, user), file_name(r["quiz_title"]) + "_result_card.html",
-                       "text/html", width="stretch")
-    if earns_certificate(r):
-        st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
-                           file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
-    notes_after_quiz(user, r, answers_open)
-    if quiz and quiz["group"] == "open":
-        if st.button(t("Retake Quiz"), width="stretch"):
-            start_dialog(user, quiz)
-    st.button(t("Go to Home"), width="stretch", on_click=go, args=("home",))
+    top = f'<span class="q-best">{ico("star")}{t("New personal best!")}</span>' if best else \
+        f'<span class="q-best">{ico("star")}{t("Top Performer!")}</span>' if score > BADGE_ABOVE and not wait else ""
+    main = (f'<span class="q-tag q-Medium">{t(WAITING)}</span><div class="q-body">{later}</div>'
+            f'<div class="q-meta">{t("Marks so far: {n} of {total}", n=num(r["marks"]), total=num(r["total_marks"]))}</div>' if wait else
+            f'<div class="q-ring" style="background:conic-gradient({colour} {score}%,#EDE8FF 0)"><div><b>{score:g}%</b><small>{marks}</small></div></div>'
+            f'<div>{grade_tag(score)}{pass_tag(r)}</div>')
+    counts = [t("{n} right", n=r["correct"]), t("{n} wrong", n=r["wrong"])] + ([t("{n} skipped", n=r["skipped"])] if r["skipped"] else [])
+    boxes = [("star", "q-c0", f"+{r['xp']} XP", t("Earned")), ("paid", "q-c3", f"+{r['xp'] // XP_FOR_COIN}", t("Coins")), ("schedule", "q-c2", clock(r["seconds"]), t("Time taken"))]
+    if r["test_type"] == PRACTICE and not r["xp"]:
+        boxes = boxes[2:]
+    if detail:
+        boxes.insert(len(boxes) - 1 and 1, ("bolt", "q-c5", str(combo_of([is_right(d) for d in detail])[0]), t("Best row of right answers")))
+    st.html(f'<div class="q-mid">{top}{main}<div class="q-meta">{facts_html(counts)}</div></div><div class="q-boxes">' + "".join(
+        f'<div><span class="q-tile {css}">{ico(symbol)}</span><div><b>{iso(value)}</b><small>{name}</small></div></div>' for symbol, css, value, name in boxes) + "</div>")
+    if r["xp_note"]:
+        st.caption(md(xp_note_text(r["xp_note"])))
+
+
+def answer_list(r, detail):
+    """The right card: the mistakes come first, then the right answers. Four of them, the rest is one tap away."""
+    st.subheader(t("Answer review"))
+    order = sorted(enumerate(detail, 1), key=lambda x: is_right(x[1]) or is_waiting(x[1]))
+    st.caption(t("Learn from your mistakes. The red ones are worth a second look.") if r["wrong"] or r["skipped"] else t("No mistakes in this quiz. Excellent!"))
+    out = ""
+    for n, d in order[:4]:
+        good, waits, kind = is_right(d), is_waiting(d), d.get("k", "mcq")
+        mine = t("Not answered") if d["a"] is None else t("You answered: {answer}", answer=f'<b class="{"" if waits else "q-yes" if good else "q-no-no"}">' + esc(
+            str(d["a"]) if kind in ("blank", "short") else d["o"][d["a"]]) + "</b>")
+        right = "" if good or waits or not d["o"] else t("Correct: {answer}", answer=f'<b class="q-yes">{esc(right_text(d))}</b>')
+        worth = "" if waits else f"+{XP_CORRECT} XP" if good and "correct +" in r["xp_note"] else t("{n} marks", n=num(d.get("g") or 0)) if kind == "short" else ""
+        out += (f'<div class="q-item {"" if good or waits else "q-miss"}"><span class="q-tick">{ico("schedule" if waits else "check" if good else "close")}</span>'
+                f'<div><b><span>{n}.</span><span dir="auto">{esc(d["q"])}</span></b><small><span class="q-facts"><span>{mine}</span>{f"<span>{right}</span>" if right else ""}</span></small></div>'
+                f'<b class="q-yes">{iso(worth)}</b></div>')
+    st.html(out)
+    if len(detail) > 4:
+        st.button(t("View all {n} answers", n=len(detail)) + " :material/chevron_right:", key="view_all", type="tertiary", width="stretch",
+                  on_click=go, args=("review",))
 
 
 def print_page(title, body, sign=True):
@@ -3936,20 +4472,20 @@ def print_pages(title, bodies, sign=True):
 {'<div class="sign">Teacher&#39;s signature</div>' if sign else ""}</main>""" for body in bodies)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>{esc(title)}</title><style>
-body{{font-family:Nunito,'Segoe UI',Arial,sans-serif;color:#1B1B3A;margin:0;background:#F6F7FB}}
-main{{max-width:720px;margin:24px auto;background:#fff;border:1px solid #C9CBDD;border-top:6px solid #4F46E5;border-radius:8px;padding:32px}}
-header{{display:flex;gap:16px;align-items:center;border-bottom:1px solid #C9CBDD;padding-bottom:16px}}
-header img{{height:64px;max-width:110px;object-fit:contain}}h1{{font-size:22px;margin:0}}header p{{margin:4px 0 0;color:#5B5D78}}
+body{{font-family:Nunito,'Segoe UI',Arial,sans-serif;color:#221B4B;margin:0;background:#F7F5FF}}
+main{{max-width:720px;margin:24px auto;background:#fff;border:1px solid #D6CFF2;border-top:6px solid #5B3DF5;border-radius:8px;padding:32px}}
+header{{display:flex;gap:16px;align-items:center;border-bottom:1px solid #D6CFF2;padding-bottom:16px}}
+header img{{height:64px;max-width:110px;object-fit:contain}}h1{{font-size:22px;margin:0}}header p{{margin:4px 0 0;color:#645E86}}
 h2{{font-size:18px;margin:22px 0 10px}}table{{width:100%;border-collapse:collapse}}
-th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid #DCDDEA}}th{{font-weight:600;color:#5B5D78}}
-.sum{{display:flex;justify-content:space-between;margin-top:22px;background:#EEF0FF;border-radius:8px;padding:16px 20px}}
-.sum b{{display:block;font-size:24px}}.sign{{margin:64px 0 0 auto;width:220px;border-top:1px solid #1B1B3A;text-align:center;padding-top:6px}}
+th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid #E7E2FA}}th{{font-weight:600;color:#645E86}}
+.sum{{display:flex;justify-content:space-between;margin-top:22px;background:#F0EBFF;border-radius:8px;padding:16px 20px}}
+.sum b{{display:block;font-size:24px}}.sign{{margin:64px 0 0 auto;width:220px;border-top:1px solid #221B4B;text-align:center;padding-top:6px}}
 .q{{break-inside:avoid;margin:0 0 16px;white-space:pre-wrap;unicode-bidi:plaintext}}.q img{{display:block;max-width:60%;max-height:240px;margin:8px 0}}
 .o{{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin-top:6px;white-space:normal}}.key{{break-before:page}}
 .key div{{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}}
-.fill{{display:flex;gap:24px;margin:16px 0}}.fill span{{flex:1;border-bottom:1px solid #1B1B3A;padding-bottom:4px}}
-{css}main+main{{break-before:page}}.note{{border-bottom:1px solid #1B1B3A;min-height:26px;margin-top:22px}}.small{{color:#5B5D78;font-size:13px}}
-button{{display:block;margin:20px auto;padding:12px 24px;border:0;border-radius:8px;background:#4F46E5;color:#fff;font-size:16px}}
+.fill{{display:flex;gap:24px;margin:16px 0}}.fill span{{flex:1;border-bottom:1px solid #221B4B;padding-bottom:4px}}
+{css}main+main{{break-before:page}}.note{{border-bottom:1px solid #221B4B;min-height:26px;margin-top:22px}}.small{{color:#645E86;font-size:13px}}
+button{{display:block;margin:20px auto;padding:12px 24px;border:0;border-radius:8px;background:#5B3DF5;color:#fff;font-size:16px}}
 @media print{{button{{display:none}}body{{background:#fff}}main{{margin:0 auto;border:0;padding:0;max-width:none}}
 *{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}}}
 </style></head><body>{pages}
@@ -4020,15 +4556,15 @@ def certificate(r, person):
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1140">
 <title>Certificate</title><style>
 @page{{size:A4 landscape;margin:0}}*{{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-body{{margin:0;background:#F6F7FB;color:#1B1B3A;text-align:center;font-family:Georgia,'Times New Roman','Noto Nastaliq Urdu','Urdu Typesetting',serif}}
+body{{margin:0;background:#F7F5FF;color:#221B4B;text-align:center;font-family:Georgia,'Times New Roman','Noto Nastaliq Urdu','Urdu Typesetting',serif}}
 main{{width:297mm;height:209mm;margin:16px auto;padding:8mm;background:#fff;overflow:hidden}}
-.in{{height:100%;border:3px solid #4F46E5;outline:1px solid #F97316;outline-offset:-9px;padding:24px 44px 26px;display:flex;flex-direction:column;
+.in{{height:100%;border:3px solid #5B3DF5;outline:1px solid #F97316;outline-offset:-9px;padding:24px 44px 26px;display:flex;flex-direction:column;
 align-items:center;justify-content:space-between}}
 .in>div{{width:100%}}img{{height:66px;max-width:160px;object-fit:contain}}.t{{overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:center}}
-h1{{margin:0;font-size:42px;font-weight:400;color:#4F46E5}}.small{{color:#5B5D78;font-size:15px;line-height:1.5;overflow-wrap:anywhere}}
+h1{{margin:0;font-size:42px;font-weight:400;color:#5B3DF5}}.small{{color:#645E86;font-size:15px;line-height:1.5;overflow-wrap:anywhere}}
 .who{{font-weight:700}}p{{margin:0 0 4px;font-size:18px}}
-.end{{display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px}}.end div{{width:240px;border-top:1px solid #1B1B3A;padding-top:6px;font-size:16px}}
-.end .day{{border:0}}button{{margin:0 0 20px;padding:12px 24px;border:0;border-radius:8px;background:#4F46E5;color:#fff;font-size:18px}}
+.end{{display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px}}.end div{{width:240px;border-top:1px solid #221B4B;padding-top:6px;font-size:16px}}
+.end .day{{border:0}}button{{margin:0 0 20px;padding:12px 24px;border:0;border-radius:8px;background:#5B3DF5;color:#fff;font-size:18px}}
 @media print{{button{{display:none}}body{{background:#fff}}main{{margin:0}}}}
 </style></head><body><main><div class="in">
 <div>{badge}{line(school.get("school_name") or "Qwizly", 28, 25, 20)}{motto}</div>
@@ -4116,7 +4652,7 @@ def review_page(user):
     if not r or not review_open(quiz) or (not quiz and r["quiz_id"] in paused_papers(user)):
         go("home")
         st.rerun()
-    banner(t("Review Answers"), t("Learn from your mistakes."), person="Teacher")
+    banner(t("Review answers"), t("Learn from your mistakes."), person="Teacher")
     detail = json.loads(r["detail"])
     show = st.radio(t("Show"), ["All questions", "Only my mistakes"], horizontal=True, label_visibility="collapsed", format_func=t)
     st.html(review_html(detail, only_wrong=show != "All questions") or f'<div class="q-empty">{t("No mistakes in this quiz. Excellent!")}</div>')
@@ -4166,15 +4702,15 @@ def leaderboard_page(user):
         text = t("{xp} XP more and you pass {name}.", xp=f"{above['xp'] - board[place]['xp'] + 1:,}", name=esc(above["name"]))
         st.html(f'<div class="q-note"><div class="q-body"><b>{text}</b></div></div>')
     listed = board[3:10] + [b for b in board[10:] if b["id"] == user["id"]]
-    faces = get_profiles([b["id"] for b in board[:3] + listed]) if profiles_on() else {}
+    faces = faces_of([b["id"] for b in board[:3] + listed])
     pods = ""
-    for spot, height, color, medal in ((1, 84, "#A5B4FC", ""), (0, 116, "#4F46E5", CROWN), (2, 60, "#C7D2FE", "")):
+    for spot, height, color, medal in ((1, 84, "#B5A5FF", ""), (0, 116, "#5B3DF5", CROWN), (2, 60, "#D3C8FF", "")):
         if spot < len(board):
             b = board[spot]
             pods += (f'<div><div class="q-crown">{medal}</div>{avatar(b["name"], faces.get(b["id"]), "q-av q-av-pod")}'
                      f'<div>{t("{name} (You)", name=esc(b["name"])) if b["id"] == user["id"] else iso(esc(b["name"]))}</div>'
                      f'<div class="q-meta">{iso(format(b["xp"], ",") + " XP")}</div>{status_html(faces.get(b["id"]))}'
-                     f'<div class="q-step" style="height:{height}px;background:{color};color:{"#fff" if spot == 0 else "#312E81"}">{b["rank"]}</div></div>')
+                     f'<div class="q-step" style="height:{height}px;background:{color};color:{"#fff" if spot == 0 else "#3A20B5"}">{b["rank"]}</div></div>')
     st.html(f'<div class="q-pod">{pods}</div>')
     st.html("".join(
         f'<div class="q-row {"q-me" if b["id"] == user["id"] else ""}"><b>{b["rank"]}</b>'
@@ -4213,13 +4749,13 @@ def score_chart(marks):
     data = pd.DataFrame([{"n": n, "Score": m["score"], "Quiz": m["quiz_title"], "Date": date_text(m["submitted_at"])} for n, m in enumerate(marks, 1)])
     x = alt.X("n:O", title=t("Last quizzes, newest on the right"), axis=alt.Axis(labels=False, ticks=False))
     y = alt.Y("Score:Q", title=t("Score %"), scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(values=[0, 50, 100]))
-    line = alt.Chart(data).mark_line(color="#4F46E5", strokeWidth=2, point=alt.OverlayMarkDef(size=70, color="#4F46E5"))
+    line = alt.Chart(data).mark_line(color="#5B3DF5", strokeWidth=2, point=alt.OverlayMarkDef(size=70, color="#5B3DF5"))
     st.altair_chart(line.encode(x=x, y=y, tooltip=[alt.Tooltip(k, title=t(k)) for k in ("Quiz", "Score", "Date")]).properties(height=180), width="stretch")
 
 
 def profile_page(user):
     allowed = profiles_on()
-    mine = get_profiles([user["id"]]).get(user["id"], {}) if allowed else {}
+    mine = faces_of([user["id"]]).get(user["id"], {})
     lang_button("lang_profile", user)
     st.html(f'<div class="q-mid">{avatar(user["name"], mine, "q-av q-av-big")}'
             f'<div class="q-big">{iso(esc(user["name"]))}</div>'
@@ -4250,10 +4786,6 @@ def profile_progress(user):
     scores = [m["score"] for m in marks]
     if scores:
         stats_row([(t("Average score"), f"{sum(scores) / len(scores):.0f}%"), (t("Best score"), f"{max(scores):g}%")])
-    st.subheader(t("Badges"))
-    st.html('<div class="q-badges">' + "".join(
-        f'<div class="{"" if got else "q-locked"}"><span>{icon}</span><b>{iso(t(name))}</b><small>{t("Earned") if got else t(how)}</small></div>'
-        for icon, name, how, got in badges(s["taken"], s["xp"], live_streak(user), scores, len({m["category_id"] for m in marks}))) + "</div>")
     attendance_box(user)
     if len(marks) > 1:
         st.subheader(t("My progress"))
@@ -4265,6 +4797,15 @@ def profile_progress(user):
         st.subheader(t("My subjects"))
         st.html('<div class="q-panel">' + bars(sorted(((name, sum(x) / len(x), t("{n} attempt" if len(x) == 1 else "{n} attempts", n=len(x))) for name, x in subjects.items()),
                                                       key=lambda x: -x[1])) + "</div>")
+
+
+def badge_box(user, s):
+    marks = rows("SELECT r.score, r.category_id FROM results r WHERE r.user_id=? AND r.waiting=0" + REGULAR, user["id"])
+    scores = [m["score"] for m in marks]
+    st.subheader(t("Badges"))
+    st.html('<div class="q-badges">' + "".join(
+        f'<div class="{"" if got else "q-locked"}"><span>{icon}</span><b>{iso(t(name))}</b><small>{t("Earned") if got else t(how)}</small></div>'
+        for icon, name, how, got in badges(s["taken"], s["xp"], live_streak(user), scores, len({m["category_id"] for m in marks}))) + "</div>")
 
 
 def profile_results(user):
@@ -4422,17 +4963,22 @@ def daily_finish(user, set_id):
 
 
 def daily_card(user):
+    """The big banner on Home. False when this class has no challenge today."""
     d = daily_today(user)
     if not d:
-        return
+        return False
     done, begun = d["done_at"], any(a is not None for a in d["answers"])
+    left = day_start(today() + timedelta(days=1)) - now()
     text = (t("Done for today. You got {n} of {total} right. A new challenge starts at midnight.", n=d["correct"], total=DAILY_SIZE) if done else
-            t("{n} questions, about 3 minutes. You get {xp} XP for each right answer.", n=DAILY_SIZE, xp=DAILY_XP))
-    with st.container(border=True, key="card_daily"):
-        tag = f'<span class="q-tag q-Easy">{t("Done")}</span>' if done else f'<span class="q-tag q-Medium">{t("Not done yet")}</span>'
-        st.html(f'<div class="q-name">🎯 {t("Daily challenge")}{tag}</div><div class="q-meta">{text}</div>')
-        st.button(t("See the answers") if done else t("Continue the challenge") if begun else t("Start the challenge"),
-                  key="daily_open" if done else "cta_daily", width="stretch", on_click=go, args=("daily",), kwargs={"daily_i": None})
+            t("{n} questions, about 3 minutes. Closes in {h} h {m} min.", n=DAILY_SIZE, h=left // 3600, m=left % 3600 // 60))
+    prize = t("Done") if done else t("Up to {xp} XP + {coins} coins", xp=DAILY_SIZE * DAILY_XP, coins=DAILY_COINS)
+    with st.container(key="card_daily"):
+        a, b = st.columns([4, 1])
+        a.html(f'<div class="q-daily"><span class="q-tile">{ico("bolt")}</span><div><h3>{t("Daily challenge")}</h3><p>{text}</p>'
+               f'<span class="q-prize">{ico("check" if done else "star")}{prize}</span></div></div>')
+        b.button(t("See the answers") if done else t("Continue") if begun else t("Start now"),
+                 key="daily_open" if done else "cta_daily", width="stretch", on_click=go, args=("daily",), kwargs={"daily_i": None})
+    return True
 
 
 def daily_page(user):
@@ -4449,21 +4995,21 @@ def daily_page(user):
     i = st.session_state.get("daily_i")
     st.session_state.daily_i = i = first_open if i is None else min(max(i, 0), first_open)  # stay here after the tap on an answer
     q, picked = questions[i], d["answers"][i]
-    st.html(f'<div class="q-line"><span>{t("Daily challenge: {n} of {total}", n=i + 1, total=DAILY_SIZE)}</span></div>'
-            f'<div class="q-bar"><i style="width:{100 * (i + 1) / DAILY_SIZE}%"></i></div>')
-    st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>')
-    for n, option in enumerate(q["o"]):
-        st.button(f"**{'✓' if picked == n else LETTERS[n]}** {iso(md(option))}", key=f"opt_d{i}_{n}", width="stretch",
-                  type="primary" if picked == n else "secondary", on_click=daily_answer, args=(user, d["set_id"], i, n))
-    with st.container(key="row_daily"):
-        back, ahead = st.columns(2)
-        back.button(t("← Previous"), key="daily_back", width="stretch", disabled=i == 0, on_click=go, args=("daily",), kwargs={"daily_i": i - 1})
-        if i < DAILY_SIZE - 1:
-            ahead.button(t("Next →"), key="cta_daily_next", type="primary", width="stretch", disabled=picked is None, on_click=go,
-                         args=("daily",), kwargs={"daily_i": i + 1})
-        else:
-            ahead.button(t("Finish"), key="cta_daily_done", type="primary", width="stretch", disabled=picked is None,
-                         on_click=daily_finish, args=(user, d["set_id"]))
+    states = ["on" if x is not None else "" for x in d["answers"]]
+    quiz_bar(t("Question {n} of {total}", n=i + 1, total=DAILY_SIZE), t("Daily challenge"), states, i, "daily_quit", lambda: go("home"),
+             lambda: st.html(f'<div class="q-chips"><span>{ico("star")}{iso(f"+{DAILY_XP} XP")}</span></div>'))
+    with st.container(border=True, key="card_ask"):
+        st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>')
+        option_buttons(q, picked, f"d{i}", daily_answer, (user, d["set_id"], i))
+        with st.container(key="row_daily"):
+            back, ahead = st.columns(2)
+            back.button(t("← Previous"), key="daily_back", width="stretch", disabled=i == 0, on_click=go, args=("daily",), kwargs={"daily_i": i - 1})
+            if i < DAILY_SIZE - 1:
+                ahead.button(t("Next →"), key="cta_daily_next", type="primary", width="stretch", disabled=picked is None, on_click=go,
+                             args=("daily",), kwargs={"daily_i": i + 1})
+            else:
+                ahead.button(t("Finish"), key="cta_daily_done", type="primary", width="stretch", disabled=picked is None,
+                             on_click=daily_finish, args=(user, d["set_id"]))
     st.caption(t("There is no timer. You see the right answers after you finish. You can do this once a day."))
 
 
@@ -4473,7 +5019,7 @@ def daily_result(d, questions):
     title = t("Excellent!") if good == DAILY_SIZE else t("Well done!") if good >= 3 else t("Good try!")
     st.html(f'<div class="q-mid">{TROPHY if good >= 3 else ""}<div class="q-big">{title}</div>'
             f'<div class="q-meta">{t("You finished the daily challenge. A new one starts at midnight.")}</div></div>')
-    stats_row([(t("Right answers"), t("{n} of {total}", n=good, total=DAILY_SIZE)), ("XP", f"+{d['xp']}"), (t("Class average"), num(round(float(group["average"] or 0), 1)))])
+    stats_row([(t("Right answers"), t("{n} of {total}", n=good, total=DAILY_SIZE)), ("XP", f"+{d['xp']}"), (t("Class average"), num(round(float(group["average"] or 0), 1))), (t("Coins"), f"+{DAILY_COINS}")])
     st.caption(t("You are the first student of your class today.") if group["n"] == 1 else
                t("{n} students of your class have finished it today.", n=group["n"]))
     if d["xp"] > good * DAILY_XP:
@@ -4507,13 +5053,73 @@ def daily_box(user, where, args):
                   on_click=daily_mark, args=(user, where, args, 0))
 
 
-def bottom_nav():
-    page = st.session_state.page
+def buy(user, item):
+    """Pay with coins, once for each frame. The lock on the user's row stops two taps at the same moment."""
+    name, price = FRAMES[item]
+    with tx() as run:
+        run("UPDATE users SET last_seen=last_seen WHERE id=?", user["id"])
+        have = run("SELECT item FROM purchases WHERE user_id=? AND item=?", user["id"], item).fetchone()
+        short = price - int(run(f"SELECT {COINS_SQL} FROM results WHERE user_id=?", user["id"], user["id"], user["id"]).fetchone()[0])
+        if not have and short <= 0:
+            run("INSERT INTO purchases(user_id, item, coins, created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", user["id"], item, price, now())
+    if have or short <= 0:
+        save_profile(user["id"], frame=item)
+        flash(t("The frame {name} is yours now.", name=t(name)))
+    else:
+        flash(t("You need {n} more coins.", n=short))
+
+
+def pick_career(user, name):
+    if level_of(user_stats(user["id"])["xp"])[0] >= CAREERS[name][0]:
+        save_profile(user["id"], career=name)
+
+
+def rewards_page(user):
+    s = user_stats(user["id"])
+    st.session_state.bar = s
+    level = level_of(s["xp"])[0]
+    face = faces_of([user["id"]]).get(user["id"], {})
+    mine = {x["item"] for x in rows("SELECT item FROM purchases WHERE user_id=?", user["id"])}
+    st.html(f'<div class="q-page"><div><h2>{t("Rewards")}</h2><p>{t("Quizzes give XP and coins. XP opens careers, coins buy frames for your picture.")}</p></div><div class="q-phone">{chips(user, s)}</div></div>')
+    hero(user, s)
+    st.subheader(t("Your dream career"))
+    st.caption(t("Choose who you want to be. Your classmates see this picture next to your name, if you have no photo of your own."))
+    with st.container(key="grid_careers"):
+        for name, (need, _) in CAREERS.items():
+            is_open, chosen = level >= need, face.get("career") == name
+            with st.container(border=True, key=f"card_career_{'on' if chosen else 'open' if is_open else 'shut'}_{name}"):
+                st.html(f'<div class="q-mid"><span class="q-av q-av-big">{PEOPLE[name]}</span><div class="q-name">{t(name)}</div>'
+                        f'<div class="q-meta">{t("Level {n}", n=need)}</div></div>')
+                st.button(t("Chosen") if chosen else t("Choose") if is_open else t("Locked"), key=f"career_{name}", width="stretch", disabled=chosen or not is_open,
+                          icon=None if chosen or is_open else ":material/lock:", on_click=pick_career, args=(user, name))
+    st.subheader(t("Frames for your picture"))
+    st.caption(t("You get 1 coin for every {xp} XP, and {coins} coins for each daily challenge.", xp=XP_FOR_COIN, coins=DAILY_COINS))
+    with st.container(key="grid_frames"):
+        for item, (name, price) in FRAMES.items():
+            chosen = face.get("frame") == item
+            with st.container(border=True, key=f"card_frame_{'on' if chosen else 'open'}_{item}"):
+                st.html(f'<div class="q-mid">{avatar(user["name"], {**face, "frame": item}, "q-av q-av-pod")}<div class="q-name">{t(name)}</div></div>')
+                if item in mine:
+                    st.button(t("Take off") if chosen else t("Use"), key=f"frame_{item}", width="stretch", on_click=save_profile, args=(user["id"],),
+                              kwargs={"frame": "" if chosen else item})
+                else:
+                    st.button(t("{n} coins", n=price), key=f"frame_{item}", width="stretch", icon=":material/paid:", disabled=s["coins"] < price, on_click=buy,
+                              args=(user, item))
+    badge_box(user, s)
+
+
+def bottom_nav(user):
+    """A bar at the bottom of a phone, and at the top of a computer with the name of the app, XP, streak, coins and picture."""
+    page, s = st.session_state.page, st.session_state.pop("bar", None) or user_stats(user["id"])
+    tabs = [(t(":material/home: Home"), "home"), (t(":material/description: Quizzes"), "quizzes"), (t(":material/emoji_events: Leaderboard"), "board"),
+            (t(":material/redeem: Rewards"), "rewards"), (t(":material/person: Profile"), "profile")]
     with st.container(key="row_nav"):
-        tabs = [(t(":material/home: Home"), "home"), (t(":material/description: Quiz"), "quizzes"), (t(":material/emoji_events: Leaderboard"), "board"), (t(":material/person: Profile"), "profile")]
-        for col, (label, target) in zip(st.columns(4), tabs):
-            col.button(label, key=f"nav_{target}", width="stretch", type="primary" if page == target else "secondary",
-                       on_click=go, args=(target,))
+        cols = st.columns(6)
+        cols[0].html(f'<div class="q-top">{logo(38)}<div>Qwiz<em>ly</em></div>{school_line()}</div>')
+        for col, (label, target) in zip(cols[1:], tabs):
+            if target == "profile":
+                col.html(chips(user, s) + avatar(user["name"], faces_of([user["id"]]).get(user["id"])))
+            col.button(label, key=f"nav_{target}", width="stretch", type="primary" if page == target else "secondary", on_click=go, args=(target,))
 
 
 # ------------------------------------------------------------------ admin panel
@@ -4676,7 +5282,7 @@ def admin_dashboard(user):
         st.subheader("Attempts, last 14 days")
         import altair as alt
         data = pd.DataFrame({"Day": [d.strftime("%d %b") for d in days], "Attempts": list(counts.values())})
-        st.altair_chart(alt.Chart(data).mark_bar(color="#4F46E5", cornerRadiusEnd=4).encode(
+        st.altair_chart(alt.Chart(data).mark_bar(color="#5B3DF5", cornerRadiusEnd=4).encode(
             x=alt.X("Day:N", sort=None, title=None, scale=alt.Scale(paddingInner=0.25), axis=alt.Axis(labelAngle=0, labelOverlap=True, ticks=False)),
             y=alt.Y("Attempts:Q", title=None, axis=alt.Axis(tickMinStep=1, tickCount=4, format="d")),
             tooltip=["Day", "Attempts"]).properties(height=240).configure(background="#FFFFFF"), width="stretch")
@@ -4692,7 +5298,7 @@ def admin_dashboard(user):
     st.subheader("Latest attempts")
     last = rows("SELECT u.id, u.name, u.class_name, r.quiz_title, r.score, r.waiting, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
                 "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
-    faces = get_profiles([r["id"] for r in last]) if profiles_on() else {}
+    faces = faces_of([r["id"] for r in last])
     st.html("".join(f'<div class="q-row"><span></span>{avatar(r["name"], faces.get(r["id"]))}<div>{esc(r["name"])}'
                     f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div>'
                     f'<span>{WAITING if r["waiting"] else format(r["score"], "g") + "%" + grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-empty">No attempts yet.</div>')
@@ -6962,7 +7568,7 @@ def delete_user(uid, admin_id):
     who = person_text(uid)
     with tx() as run:
         for table in ("results", "attempts", "tokens", "profiles", "reports", "remarks", "parent_links", "attendance",
-                      "live_players", "live_answers", "daily_answers", "ai_use", "quits"):
+                      "live_players", "live_answers", "daily_answers", "ai_use", "quits", "purchases"):
             run(f"DELETE FROM {table} WHERE user_id=?", uid)
         run("UPDATE quizzes SET created_by=? WHERE created_by=?", admin_id, uid)
         run("UPDATE bank SET owner=? WHERE owner=?", admin_id, uid)
@@ -7440,7 +8046,7 @@ BACKUP_TABLES = {"users": "Users", "categories": "Categories", "quizzes": "Paper
                  "attendance": "Attendance", "holidays": "Holidays",
                  "reports": "Reported questions",
                  "daily_sets": "Daily challenges", "daily_answers": "Daily challenge answers", "ai_use": "Use of the AI question maker",
-                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "activity": "Activity log", "settings": "Settings"}
+                 "images": "Pictures", "notes": "Study notes", "note_files": "PDFs of study notes", "profiles": "Profile photos", "purchases": "Rewards", "activity": "Activity log", "settings": "Settings"}
 BACKUP_LIMIT = 400_000_000  # bytes after unpacking
 
 
@@ -8142,22 +8748,22 @@ LIVE_BOSS = ("EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.banned=0 AND "
 LIVE_CSS = """<style>
 @keyframes qshow{from{visibility:hidden}to{visibility:visible}}
 .stApp .st-key-live_code input{font-size:1.6rem;letter-spacing:.2em;text-align:center}.st-key-live_code [data-testid="InputInstructions"]{display:none}
-.q-code{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#312E81;text-align:center;white-space:nowrap}
-.q-code-line{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-weight:700;color:#44465E;font-size:1.1rem}.q-code-line b{color:#312E81;font-size:1.3rem;letter-spacing:.05em}
-.q-names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}.q-names span{background:#E0E7FF;color:#312E81;border-radius:8px;padding:6px 14px;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
+.q-code{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#3A20B5;text-align:center;white-space:nowrap}
+.q-code-line{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-weight:700;color:#4B4570;font-size:1.1rem}.q-code-line b{color:#3A20B5;font-size:1.3rem;letter-spacing:.05em}
+.q-names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}.q-names span{background:#EBE5FF;color:#3A20B5;border-radius:8px;padding:6px 14px;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
 .q-ask.q-wide{font-size:clamp(1.3rem,2.7vw,2.1rem);line-height:1.35;padding:22px 26px}
 .q-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;margin-top:12px}
-.q-choices>div{display:flex;align-items:center;gap:14px;background:#fff;border:2px solid #C9CBDD;border-radius:12px;padding:12px 16px;font-size:clamp(1.1rem,2vw,1.6rem);font-weight:700;overflow-wrap:anywhere}
-.q-choices i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #4F46E5;color:#4F46E5;font-style:normal;font-size:1.2rem}
-.q-choices span{flex:1;min-width:0;unicode-bidi:plaintext}.q-choices small{flex:none;font-size:1.1rem;color:#44465E}
+.q-choices>div{display:flex;align-items:center;gap:14px;background:#fff;border:2px solid #D6CFF2;border-radius:12px;padding:12px 16px;font-size:clamp(1.1rem,2vw,1.6rem);font-weight:700;overflow-wrap:anywhere}
+.q-choices i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #5B3DF5;color:#5B3DF5;font-style:normal;font-size:1.2rem}
+.q-choices span{flex:1;min-width:0;unicode-bidi:plaintext}.q-choices small{flex:none;font-size:1.1rem;color:#4B4570}
 .q-choices .q-good{background:#DCFCE7;border-color:#22C55E}.q-choices .q-good i{background:#166534;border-color:#166534;color:#fff}
-.q-live-time{font-family:'Poppins',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.q-live-time{font-family:'Baloo 2',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
 .q-live-host .q-live-time{font-size:clamp(1.8rem,4vw,3rem)}
-.q-count{text-align:center;font-weight:700;font-size:1.4rem;color:#312E81;margin:4px 0}
+.q-count{text-align:center;font-weight:700;font-size:1.4rem;color:#3A20B5;margin:4px 0}
 .q-list .q-row{font-size:clamp(1rem,1.8vw,1.35rem);padding:9px 18px}.q-list .q-row>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .stApp .st-key-live_box [class*="st-key-opt_"] button{min-height:66px}.stApp .st-key-live_box [class*="st-key-opt_"] button p{font-size:1.12rem}
-.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1;background:#4F46E5}
-.q-said{border-radius:12px;padding:14px 16px;text-align:center;font-weight:700;font-size:1.3rem;border:2px solid #C9CBDD;background:#fff}
+.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1;background:#5B3DF5}
+.q-said{border-radius:12px;padding:14px 16px;text-align:center;font-weight:700;font-size:1.3rem;border:2px solid #D6CFF2;background:#fff}
 .q-said.q-good{background:#DCFCE7;border-color:#22C55E}.q-said.q-bad{background:#FEE2E2;border-color:#EF4444}
 .q-said small{display:block;font-size:.95rem;font-weight:600}
 </style>"""
@@ -8649,7 +9255,8 @@ def main():
     staff = bool(user) and user["role"] in ("admin", "teacher") and not ss.get("student_view")
     # each student has an own choice. Staff always see English, also in Student view
     ss.urdu = (user["role"] == "student" and user["lang"] == "ur") if user else ss.lang == "ur"
-    width = 1100 if staff else 720 if user else 1060
+    wide = {"home": 1180, "quizzes": 1180, "result": 1120, "rewards": 1100, "play": 900, "daily": 900, "practice": 900}
+    width = 1100 if staff else wide.get(ss.page, 760) if user else 1200
     st.html(CSS.replace("__WIDTH__", str(width)) + (UR_CSS if urdu() else ""))
     if not ss.get("splash_done"):
         ss.splash_done = True
@@ -8669,10 +9276,10 @@ def main():
     else:
         screens = {"home": home_page, "quizzes": quizzes_page, "play": play_page, "result": result_page,
                    "review": review_page, "practice": practice_page, "board": leaderboard_page, "profile": profile_page}
-        screens.update(notes=notes_page, note=note_page, live=live_page, daily=daily_page)
+        screens.update(notes=notes_page, note=note_page, live=live_page, daily=daily_page, rewards=rewards_page)
         screens.get(ss.page, home_page)(user)
         if ss.page not in ("play", "live"):
-            bottom_nav()
+            bottom_nav(user)
 
 
 main()
