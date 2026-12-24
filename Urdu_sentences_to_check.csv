@@ -30,7 +30,7 @@ Engineer,انجینئر
 Doctor,ڈاکٹر
 Teacher,استاد
 Pilot,پائلٹ
-Welcome Back!,خوش آمدید!
+Welcome back!,خوش آمدید!
 Login to continue your learning journey,اپنی پڑھائی جاری رکھنے کے لیے لاگ اِن کریں
 Create your account,اپنا اکاؤنٹ بنائیں
 Join Qwizly and start earning XP,Qwizly میں شامل ہوں اور XP کمانا شروع کریں
@@ -88,7 +88,6 @@ This Roll No or email already has an account. Please log in.,اس رول نمب�
 This password is too easy to guess. Please choose another one.,یہ پاس ورڈ بہت آسان ہے۔ براہِ کرم کوئی اور پاس ورڈ چنیں۔
 "A name can only have letters, numbers, spaces and the signs . ' - ( ) and comma.",نام میں صرف حروف، ہندسے، خالی جگہ اور . ' - ( ) اور کوما ہو سکتے ہیں۔
 Too many codes were sent today. Please try again tomorrow or ask your admin.,آج بہت زیادہ کوڈ بھیجے جا چکے ہیں۔ براہِ کرم کل دوبارہ کوشش کریں یا اپنے ایڈمن سے کہیں۔
-Leave this quiz without a result,رزلٹ کے بغیر کوئز چھوڑ دیں
 "You can leave only in the first minute, before your first answer.",آپ صرف پہلے منٹ میں، پہلا جواب دینے سے پہلے، کوئز چھوڑ سکتے ہیں۔
 You have left this paper before. This time you have to finish it.,آپ یہ پیپر پہلے بھی چھوڑ چکے ہیں۔ اس بار آپ کو اسے مکمل کرنا ہوگا۔
 You left the quiz. It does not count as an attempt.,آپ نے کوئز چھوڑ دیا۔ یہ کوشش شمار نہیں ہوگی۔
@@ -102,10 +101,8 @@ This code has expired. Please ask for a new one.,اس کوڈ کا وقت ختم 
 The code is wrong.,کوڈ غلط ہے۔
 The database is not reachable. App owner: check DATABASE_URL in the secrets and the app logs.,ایپ اس وقت ڈیٹا بیس سے رابطہ نہیں کر پا رہی۔ براہِ کرم تھوڑی دیر بعد کوشش کریں یا اسکول کو بتائیں۔
 :material/home: Home,:material/home: ہوم
-:material/description: Quiz,:material/description: کوئز
 :material/emoji_events: Leaderboard,:material/emoji_events: لیڈر بورڈ
 :material/person: Profile,:material/person: پروفائل
-"Hello, {name}!",السلام علیکم، {name}!
 {n} day streak,لگاتار {n} دن
 Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.,آپ کا رول نمبر **{roll}** ہے۔ اسے لکھ لیں، آپ اسی سے لاگ اِن کر سکتے ہیں۔ یہ آپ کے پروفائل میں بھی موجود ہے۔
 "Choose your class in Profile > Edit profile, so you can see the papers of your class.",پروفائل میں جا کر «پروفائل تبدیل کریں» کھولیں اور اپنی کلاس چنیں، تاکہ آپ کو اپنی کلاس کے پیپر نظر آئیں۔
@@ -119,7 +116,6 @@ Quizzes,کوئز
 Accuracy,درست جوابات
 :material/fitness_center: Practise my mistakes,:material/fitness_center: اپنی غلطیوں کی مشق کریں
 :material/menu_book: Study notes,:material/menu_book: نوٹس
-Categories,مضامین
 Category,مضمون
 Coming soon,جلد آ رہے ہیں
 No mistakes to practise. Well done!,مشق کے لیے کوئی غلطی نہیں ہے۔ شاباش!
@@ -179,7 +175,6 @@ Finish quiz,کوئز ختم کریں
 Finish early,ابھی ختم کریں
 All questions ({n} of {total} answered),تمام سوالات ({total} میں سے {n} کے جواب دیے)
 "All questions ({n} of {total} answered, {marked} marked)",تمام سوالات ({total} میں سے {n} کے جواب دیے، {marked} پر نشان)
-Filled: answered. Dashed orange: marked for later.,بھرا ہوا دائرہ: جواب دے دیا۔ نارنجی نقطوں والا دائرہ: بعد کے لیے نشان لگایا۔
 Time is over. Your quiz was submitted.,وقت ختم ہو گیا۔ آپ کا کوئز جمع ہو گیا ہے۔
 Finish this quiz?,کیا آپ یہ کوئز ختم کرنا چاہتے ہیں؟
 Answered,جواب دیے
@@ -197,10 +192,7 @@ Go to Home,ہوم پر جائیں
 Practice: {n} of {total},مشق: {total} میں سے {n}
 {n} right,{n} درست
 "No timer, no marks and no XP. Just learn from your mistakes.",یہاں نہ وقت کی پابندی ہے، نہ نمبر اور نہ XP۔ بس اپنی غلطیوں سے سیکھیں۔
-Check my answer,میرا جواب چیک کریں
 Correct!,درست!
-Not yet. The right answer is {answer}.,ابھی نہیں۔ درست جواب یہ ہے: {answer}
-Stop practice,مشق ختم کریں
 Excellent!,بہت خوب!
 Well done!,شاباش!
 Good try!,اچھی کوشش!
@@ -216,9 +208,6 @@ Marks so far: {n} of {total},اب تک کے نمبر: {total} میں سے {n}
 Top Performer!,بہترین کارکردگی!
 Correct,درست
 Wrong,غلط
-Skipped,چھوڑے گئے
-Time,وقت
-To be marked,نمبر لگنے باقی
 {n} correct {xp} XP,{n} درست جواب {xp} XP
 perfect score {xp} XP,پورے نمبر {xp} XP
 {n} day streak {xp} XP,لگاتار {n} دن {xp} XP
@@ -226,11 +215,10 @@ Retake: quiz XP counts on the first try only,دوبارہ کوشش: کوئز ک�
 :material/share: Share Score on WhatsApp,:material/share: اپنا اسکور WhatsApp پر بھیجیں
 :material/print: Download result card,:material/print: رزلٹ کارڈ ڈاؤن لوڈ کریں
 :material/workspace_premium: Download certificate,:material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں
-Review Answers,جوابات دیکھیں
+Review answers,جوابات دیکھیں
 :material/fitness_center: Practise the questions I missed,:material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں
 You can see the correct answers after the paper closes.,درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔
 "You can review the answers after your last attempt, or when the paper closes.",آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔
-Retake Quiz,کوئز دوبارہ حل کریں
 Learn from your mistakes.,اپنی غلطیوں سے سیکھیں۔
 All questions,تمام سوالات
 Only my mistakes,صرف میری غلطیاں
@@ -345,13 +333,8 @@ Attendance in {term}: {text},{term} میں حاضری: {text}
 Leave and holidays do not lower your percent.,رخصت اور چھٹیوں سے آپ کی حاضری کا فیصد کم نہیں ہوتا۔
 Daily challenge,آج کا چیلنج
 Done,مکمل
-Not done yet,ابھی باقی ہے
 Done for today. You got {n} of {total} right. A new challenge starts at midnight.,آج کا چیلنج مکمل ہو گیا۔ آپ کے {total} میں سے {n} جواب درست تھے۔ نیا چیلنج رات 12 بجے شروع ہو گا۔
-"{n} questions, about 3 minutes. You get {xp} XP for each right answer.",{n} سوال، تقریباً 3 منٹ۔ ہر درست جواب پر {xp} XP ملیں گے۔
-Start the challenge,چیلنج شروع کریں
-Continue the challenge,چیلنج جاری رکھیں
 See the answers,جوابات دیکھیں
-Daily challenge: {n} of {total},آج کا چیلنج: {total} میں سے {n}
 Finish,ختم کریں
 There is no timer. You see the right answers after you finish. You can do this once a day.,اس میں وقت کی پابندی نہیں ہے۔ درست جوابات آپ کو چیلنج مکمل کرنے کے بعد نظر آئیں گے۔ یہ چیلنج دن میں ایک بار ہوتا ہے۔
 A new day has started. Here is the new challenge.,نیا دن شروع ہو گیا ہے۔ یہ رہا نیا چیلنج۔
@@ -408,6 +391,84 @@ All points,کل پوائنٹس
 Leave,باہر جائیں
 The live quiz is over,لائیو کوئز ختم ہو گیا
 These points are only for the live quiz. They do not change your XP or your results.,یہ پوائنٹس صرف لائیو کوئز کے ہیں۔ ان سے آپ کے XP یا رزلٹ پر کوئی فرق نہیں پڑتا۔
+Answer questions,سوال حل کریں
+Papers of your own class,آپ کی اپنی کلاس کے پیپر
+Earn XP and coins,XP اور سکے جیتیں
+Daily streaks give a bonus,لگاتار پڑھنے پر بونس
+Unlock your career,اپنا کیریئر کھولیں
+Level up to your dream job,لیول بڑھائیں اور خوابوں کی منزل پائیں
+Built for classrooms in Pakistan,پاکستان کے کلاس رومز کے لیے
+Students: use the Roll No your school gave you,طلبہ اسکول کا دیا ہوا رول نمبر لکھیں
+:material/description: Quizzes,:material/description: کوئز
+:material/redeem: Rewards,:material/redeem: انعامات
+Rewards,انعامات
+"Salam, {name}!",السلام علیکم، {name}!
+"You are on a {n} day streak. You did your quiz today, well done!",آپ لگاتار {n} دن سے پڑھ رہے ہیں۔ آج کا کوئز بھی ہو گیا، شاباش!
+You are on a {n} day streak. One quiz today keeps it alive.,آپ لگاتار {n} دن سے پڑھ رہے ہیں۔ آج ایک کوئز حل کر کے اسے جاری رکھیں۔
+day,دن
+Coins,سکے
+Class rank,کلاس میں پوزیشن
+of {n} students,کل طلبہ: {n}
+Earn XP in a quiz and your place shows here.,کوئز سے XP حاصل کریں، پھر آپ کی پوزیشن یہاں نظر آئے گی۔
+{xp} XP to overtake {name},{name} سے آگے نکلنے کے لیے {xp} XP
+You are in first place. Keep going!,آپ پہلی پوزیشن پر ہیں۔ محنت جاری رکھیں!
+Recent quizzes,تازہ کوئز
+History,تمام رزلٹ
+Top of your class,کلاس کے بہترین طلبہ
+Full board,پورا لیڈر بورڈ
+No XP earned yet. Be the first!,ابھی کسی کے پاس XP نہیں۔ آپ پہل کریں!
+Your subjects,آپ کے مضامین
+See all,سب دیکھیں
+See papers,پیپر دیکھیں
+Start,شروع کریں
+"{n} questions, about 3 minutes. Closes in {h} h {m} min.",{n} سوال، تقریباً 3 منٹ۔ {h} گھنٹے {m} منٹ باقی ہیں۔
+Up to {xp} XP + {coins} coins,{xp} XP اور {coins} سکے تک
+Start now,ابھی شروع کریں
+Quit,باہر نکلیں
+{n} hearts left,{n} دل باقی
+{n} in a row,لگاتار {n} درست
+Skip question,سوال چھوڑیں
+Check answer,جواب چیک کریں
+Not yet.,ابھی نہیں۔
+The right answer is {answer}.,درست جواب {answer} ہے۔
+Please answer the question first.,پہلے سوال کا جواب دیں۔
+Dashed orange: marked for later.,نارنجی نشان: بعد میں دیکھنے کے لیے۔
+Leave this quiz?,کیا کوئز چھوڑنا ہے؟
+You can leave a practice paper at any time. Your answers are not kept.,آپ مشقی پیپر کسی بھی وقت چھوڑ سکتے ہیں۔ آپ کے جواب محفوظ نہیں رہیں گے۔
+"You have not answered yet, so it does not count as an attempt. You can do this only once for each paper.",آپ نے ابھی کوئی جواب نہیں دیا، اس لیے یہ کوشش شمار نہیں ہو گی۔ ہر پیپر میں ایسا صرف ایک بار ہو سکتا ہے۔
+Finish and see my result,مکمل کریں اور رزلٹ دیکھیں
+Leave without a result,رزلٹ کے بغیر چھوڑ دیں
+Practise my mistakes,میری غلطیوں کی مشق
+Quiz complete — shabash!,کوئز مکمل ہو گیا، شاباش!
+Answer review,جوابات کا جائزہ
+New personal best!,آپ کا نیا ریکارڈ!
+{n} wrong,{n} غلط
+{n} skipped,{n} چھوڑے گئے
+Time taken,لگا ہوا وقت
+Best row of right answers,لگاتار درست جواب
+Learn from your mistakes. The red ones are worth a second look.,اپنی غلطیوں سے سیکھیں۔ سرخ سوال دوبارہ ضرور دیکھیں۔
+You answered: {answer},آپ کا جواب: {answer}
+Correct: {answer},درست: {answer}
+View all {n} answers,تمام {n} جواب دیکھیں
+The frame {name} is yours now.,{name} فریم اب آپ کا ہے۔
+You need {n} more coins.,آپ کو مزید {n} سکے چاہییں۔
+"Quizzes give XP and coins. XP opens careers, coins buy frames for your picture.",کوئز سے XP اور سکے ملتے ہیں۔ XP سے کیریئر کھلتے ہیں، سکوں سے تصویر کے فریم ملتے ہیں۔
+Your dream career,آپ کا خوابوں کا کیریئر
+"Choose who you want to be. Your classmates see this picture next to your name, if you have no photo of your own.",چنیں کہ آپ کیا بننا چاہتے ہیں۔ اگر آپ کی اپنی تصویر نہیں ہے تو ساتھی طلبہ کو آپ کے نام کے ساتھ یہ تصویر نظر آئے گی۔
+Chosen,چن لیا
+Choose,چنیں
+Locked,بند ہے
+Frames for your picture,آپ کی تصویر کے فریم
+"You get 1 coin for every {xp} XP, and {coins} coins for each daily challenge.",ہر {xp} XP پر 1 سکہ ملتا ہے، اور ہر روز کے چیلنج پر {coins} سکے۔
+Take off,اتار دیں
+Use,لگائیں
+{n} coins,{n} سکے
+Sky,آسمانی
+Mint,پودینہ
+Sunset,شام
+Candy,کینڈی
+Gold,سنہرا
+Rainbow,قوسِ قزح
 For parents,والدین کے لیے
 This link does not work. It may be old. Please ask the school for a new link.,یہ لنک کام نہیں کر رہا۔ شاید یہ پرانا ہو گیا ہے۔ براہِ کرم اسکول سے نیا لنک لے لیں۔
 Papers taken,حل کیے گئے پیپر
