@@ -50,7 +50,6 @@ import urllib.error
 import urllib.request
 import uuid
 import zipfile
-import zlib
 from contextlib import contextmanager
 from datetime import datetime, time as day_time, timedelta
 from email.message import EmailMessage
@@ -232,7 +231,6 @@ UR = {
     ":material/emoji_events: Leaderboard": ":material/emoji_events: لیڈر بورڈ",
     ":material/person: Profile": ":material/person: پروفائل",
     "Hello, {name}!": "السلام علیکم، {name}!",
-    "Ready to test your knowledge today?": "کیا آپ آج اپنا علم آزمانے کے لیے تیار ہیں؟",
     "{n} day streak": "لگاتار {n} دن",
     "Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.": "آپ کا رول نمبر **{roll}** ہے۔ اسے لکھ لیں، آپ اسی سے لاگ اِن کر سکتے ہیں۔ یہ آپ کے پروفائل میں بھی موجود ہے۔",
     "Choose your class in Profile > Edit profile, so you can see the papers of your class.": "پروفائل میں جا کر «پروفائل تبدیل کریں» کھولیں اور اپنی کلاس چنیں، تاکہ آپ کو اپنی کلاس کے پیپر نظر آئیں۔",
@@ -242,14 +240,12 @@ UR = {
     "Search quizzes": "کوئز تلاش کریں",
     "Search quizzes...": "کوئز تلاش کریں...",
     "Total XP": "کل XP",
-    "Quizzes Taken": "حل کیے گئے کوئز",
     "Quizzes": "کوئز",
     "Accuracy": "درست جوابات",
     ":material/fitness_center: Practise my mistakes": ":material/fitness_center: اپنی غلطیوں کی مشق کریں",
     ":material/menu_book: Study notes": ":material/menu_book: نوٹس",
     "Categories": "مضامین",
     "Category": "مضمون",
-    "Featured Quizzes": "نمایاں کوئز",
     "Coming soon": "جلد آ رہے ہیں",
     "No mistakes to practise. Well done!": "مشق کے لیے کوئی غلطی نہیں ہے۔ شاباش!",
     # list of quizzes
@@ -362,7 +358,6 @@ UR = {
     ":material/workspace_premium: Download certificate": ":material/workspace_premium: سرٹیفکیٹ ڈاؤن لوڈ کریں",
     "Review Answers": "جوابات دیکھیں",
     ":material/fitness_center: Practise the questions I missed": ":material/fitness_center: جو سوال غلط ہوئے ان کی مشق کریں",
-    "You can see the correct answers after the paper closes.": "درست جوابات پیپر بند ہونے کے بعد نظر آئیں گے۔",
     "You can review the answers after your last attempt, or when the paper closes.": "آپ درست جوابات اپنی آخری کوشش کے بعد یا پیپر بند ہونے پر دیکھ سکیں گے۔",
     "Retake Quiz": "کوئز دوبارہ حل کریں",
     # answers
@@ -415,6 +410,23 @@ UR = {
     "This photo could not be read. Please use a PNG, JPG or WebP photo.": "یہ تصویر نہیں کھل سکی۔ براہِ کرم PNG، JPG یا WebP تصویر لگائیں۔",
     "Day streak": "لگاتار دن",
     "Level {n}": "لیول {n}",
+    "Monday": "پیر",
+    "Tuesday": "منگل",
+    "Wednesday": "بدھ",
+    "Thursday": "جمعرات",
+    "Friday": "جمعہ",
+    "Saturday": "ہفتہ",
+    "Sunday": "اتوار",
+    "Take a quiz today to start a streak.": "لگاتار دن شروع کرنے کے لیے آج ایک کوئز حل کریں۔",
+    "Your next test": "آپ کا اگلا ٹیسٹ",
+    "More quizzes": "مزید کوئز",
+    "{n} of {total} done": "{total} میں سے {n} مکمل",
+    "No papers yet": "ابھی کوئی پیپر نہیں",
+    "Closes soon": "جلد بند ہوگا",
+    "{xp} XP more and you pass {name}.": "مزید {xp} XP لیں اور {name} سے آگے نکل جائیں۔",
+    ":material/insights: Progress": ":material/insights: پیش رفت",
+    ":material/fact_check: Results": ":material/fact_check: رزلٹ",
+    ":material/settings: Settings": ":material/settings: سیٹنگز",
     "{xp} XP to level {n}": "لیول {n} کے لیے {xp} XP باقی",
     "Average score": "اوسط اسکور",
     "Best score": "سب سے اچھا اسکور",
@@ -446,7 +458,6 @@ UR = {
     "Other": "دیگر",
     "{n} attempt": "{n} کوشش",
     "{n} attempts": "{n} کوششیں",
-    "My results": "میرے رزلٹ",
     "You have not taken a quiz yet.": "آپ نے ابھی تک کوئی کوئز حل نہیں کیا۔",
     "{paper},  {result},  {xp} XP,  {date}": "{paper}،  {result}،  {xp} XP،  {date}",
     "To correct your name or class, please ask your school.": "اپنا نام یا کلاس درست کروانے کے لیے براہِ کرم اسکول سے کہیں۔",
@@ -727,8 +738,7 @@ NEW_COLUMNS = {
     "quizzes": {"test_type": "TEXT NOT NULL DEFAULT 'Daily'", "marks": REAL1, "minus": REAL0,
                 "max_attempts": "INTEGER NOT NULL DEFAULT 0", "opens": "BIGINT NOT NULL DEFAULT 0",
                 "closes": "BIGINT NOT NULL DEFAULT 0", "mix_options": "INTEGER NOT NULL DEFAULT 0",
-                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0,
-                "late_answers": "INTEGER NOT NULL DEFAULT 0"},  # 1: students see the correct answers only after the paper closes
+                "classes": "TEXT NOT NULL DEFAULT ''", "watch": "INTEGER NOT NULL DEFAULT 0", "pass_mark": REAL0},
     # kind: mcq, tf, blank or short. points: marks of this question, 0 means the paper's marks for each question
     "questions": {"image": "TEXT NOT NULL DEFAULT ''", "kind": "TEXT NOT NULL DEFAULT 'mcq'", "points": REAL0,
                   "chapter": "TEXT NOT NULL DEFAULT ''"},
@@ -1072,11 +1082,12 @@ def log_in(who, password):
     user = one("SELECT * FROM users WHERE " + ("email=?" if "@" in who else "LOWER(roll_no)=? AND roll_no<>''"), who)
     if user and user["locked_until"] > now():
         return None, t("Too many wrong tries. Please wait 10 minutes and try again.")
-    # count the try first and in one step, so parallel guesses cannot pass the limit. A right password clears it again
-    if user and not execute("UPDATE users SET locked_until=CASE WHEN fails>=7 THEN ? ELSE 0 END, fails=CASE WHEN fails>=7 THEN 0 ELSE fails+1 END "
-                            "WHERE id=? AND locked_until<=?", now() + 600, user["id"], now()):
-        return None, t("Too many wrong tries. Please wait 10 minutes and try again.")
-    if not check_pw(password, user["pw"] if user else ""):
+    good = check_pw(password, user["pw"] if user else "")
+    if not good:
+        if user:
+            fails = user["fails"] + 1
+            execute("UPDATE users SET fails=?, locked_until=? WHERE id=?",
+                    0 if fails >= 8 else fails, now() + 600 if fails >= 8 else 0, user["id"])
         return None, t("Roll No, email or password is wrong. / غلط رول نمبر یا پاس ورڈ")
     if user["banned"]:
         return None, t("This account is blocked. Please contact your admin.")
@@ -2467,12 +2478,12 @@ CROWN = drawing("""<svg viewBox="0 0 32 22" width="30" height="21" role="img" ar
 # Ink #1B1B3A, muted #5B5D78, rule #DCDDEA, desk #F6F7FB, indigo #4F46E5, orange #F97316 for the one main action.
 # Answer options and question numbers look like the bubbles of a printed answer sheet.
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Baloo+Bhaijaan+2:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Poppins:wght@500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
 :root{color-scheme:light}
 .stApp{background:#F6F7FB;color:#1B1B3A}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea{font-family:'Nunito','Segoe UI',sans-serif}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step
- {font-family:'Baloo Bhaijaan 2','Nunito',sans-serif;letter-spacing:-.01em}
+ {font-family:'Poppins','Nunito',sans-serif;letter-spacing:-.01em}
 .stApp p,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4{color:#1B1B3A}
 .stApp h2{font-size:1.6rem;font-weight:600;padding:0}.stApp h3{font-size:1.15rem;font-weight:600;padding:.9rem 0 .55rem}
 [class*="st-key-card_"] h3{padding-top:.1rem}
@@ -2508,16 +2519,53 @@ header[data-testid="stHeader"]{background:transparent}
 .stApp [class*="st-key-lang_"] button{min-height:36px;padding:2px 12px;border:1px solid #C9CBDD;background:#fff;color:#3730A3}
 .st-key-login_page [data-testid="stColumn"]{position:relative}.st-key-login_page .st-key-lang_login{position:absolute;top:1.3rem;inset-inline-end:0;width:auto;z-index:5}
 .st-key-lang_profile,.st-key-lang_parent{align-self:flex-end;width:auto}
-.stApp .st-key-nav_admin{border-bottom:1px solid #DCDDEA}
-.st-key-nav_admin [data-testid="stHorizontalBlock"]{gap:0;flex-wrap:wrap}
-.st-key-nav_admin [data-testid="stColumn"]{width:auto;min-width:0;flex:0 0 auto}
-.stApp .st-key-nav_admin button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:4px 12px;color:#5B5D78}
-.stApp .st-key-nav_admin button p{color:inherit;font-size:.92rem;white-space:nowrap}
-.stApp .st-key-nav_admin button{padding:4px 9px}
-.stApp .st-key-nav_admin button[kind="primary"]{border-bottom-color:#4F46E5;color:#4F46E5}
-.stApp .st-key-nav_admin button:hover{color:#4F46E5}
+/* staff: a side menu on a computer, a bar at the bottom of a phone */
+.st-key-side_nav{gap:2px}.st-key-side_nav .q-top{color:#fff;padding:2px 8px 6px}.st-key-side_nav .q-top>div span{color:#C7D2FE}
+.q-group{color:#A5B4FC;font-size:.84rem;font-weight:700;padding:14px 12px 3px}
+.stApp .st-key-side_nav button{justify-content:flex-start;min-height:38px;padding:3px 12px;border:0;background:transparent;color:#E0E3FF}
+.stApp .st-key-side_nav button>div{justify-content:flex-start}
+.stApp .st-key-side_nav button p{color:inherit;font-size:.96rem;text-align:left}
+.stApp .st-key-side_nav button:hover{background:#ffffff1a;color:#fff}
+.stApp .st-key-side_nav button[kind="primary"]{background:#fff;color:#312E81}
+.st-key-row_anav{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fff;border-top:1px solid #DCDDEA;padding:6px 8px 44px;width:100%}
+.stApp .st-key-row_anav button{padding:4px 2px;border:0;background:transparent;color:#5B5D78}
+.stApp .st-key-row_anav button p{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:.69rem;line-height:1.2;color:inherit;text-align:center;white-space:nowrap;overflow:visible}
+.stApp .st-key-row_anav button p span{font-size:1.35rem}
+.stApp .st-key-row_anav button[kind="primary"]{color:#4F46E5;background:#EEF0FF}
+.st-key-row_anav [data-testid="stHorizontalBlock"]{gap:.15rem}.st-key-more_nav{gap:2px}.st-key-more_nav button>div{justify-content:flex-start}.st-key-more_nav .q-group{color:#5B5D78}.st-key-more_nav button{justify-content:flex-start;border:0;min-height:42px;padding:4px 10px}
+@media(min-width:1000px){
+ .st-key-side_nav{position:fixed;left:0;top:0;bottom:0;width:228px;overflow-y:auto;background:#312E81;padding:16px 12px 20px;z-index:99;scrollbar-width:thin;scrollbar-color:#6D6ACF transparent}
+ .stApp:has(.st-key-side_nav) [data-testid="stMainBlockContainer"]{max-width:none;padding:1.6rem max(2rem,calc((100vw - 1328px)/2)) 4rem max(260px,calc(228px + (100vw - 1328px)/2))}
+ .st-key-row_head,.st-key-row_anav{display:none}}
+@media(max-width:999px){.st-key-side_nav{display:none}}
+/* dashboard */
+.q-task{display:flex;gap:12px;align-items:flex-start}.q-task>span{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #F97316;margin-top:7px}
+.q-task .q-meta{overflow-wrap:anywhere}
+[class*="st-key-row_task"] [data-testid="stColumn"]:first-child,[class*="st-key-row_open"] [data-testid="stColumn"]:first-child{flex:1 1 auto}
+[class*="st-key-row_task"] [data-testid="stColumn"]:last-child,[class*="st-key-row_open"] [data-testid="stColumn"]:last-child{flex:0 0 136px}
+[class*="st-key-row_task"]+*,[class*="st-key-row_open"]+*{border-top:1px solid #E3E5F0}
+/* student home: the days of the week are filled in like the bubbles of an answer sheet */
+.q-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;background:#312E81;border-radius:14px;overflow:hidden;color:#fff}
+.q-hero>div:first-child{padding:20px 0 20px 22px;min-width:0;flex:1}.stApp .q-hero h2{color:#fff;margin:0}
+.q-hero .q-line{font-weight:600;font-size:.9rem;margin:12px 0 5px;color:#D5D7F7}.q-hero .q-line b{color:#fff}.q-hero .q-bar{background:#ffffff33}.q-hero .q-bar i{background:#F97316}
+.q-week{display:flex;gap:7px;margin:16px 0 8px}
+.q-week span{width:32px;height:32px;border-radius:50%;border:2px solid #8E8BDB;display:grid;place-items:center;font-weight:700;font-size:.85rem;color:#C7D2FE}
+.q-week .q-on{background:#fff;border-color:#fff;color:#312E81}.q-week .q-now{border-color:#F97316;box-shadow:0 0 0 2px #F9731666}
+.q-hero small{font-size:.88rem;color:#D5D7F7}
+.q-hero .q-crew{align-self:flex-end}.q-hero .q-crew figure{width:104px}.q-hero .q-crew figure:nth-child(n+3){display:none}.q-hero .q-crew.q-one figure{width:210px}
+[class*="st-key-card_next_"]{border:2px solid #F97316}
+.st-key-tabs_short button p{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.88rem;line-height:1.25;padding:5px 0}.st-key-tabs_short button p span{font-size:1.5rem;color:#4F46E5}
+.stApp .st-key-tabs_short [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));align-items:stretch}
+.stApp .st-key-tabs_short :is(button,[data-testid="stColumn"]>*,.stButton,.stElementContainer){height:100%}.stApp .st-key-tabs_short button,.stApp .st-key-tabs_short button p{white-space:normal;text-align:center}.stApp .st-key-tabs_short button{padding:4px 6px}
+.st-key-profile_view [role="radiogroup"]{gap:6px!important}.stApp .st-key-profile_view [role="radiogroup"] label{padding:7px 9px}
+.q-part{padding:4px 8px 6px;text-align:center}.q-part .q-meta{font-size:.78rem;margin-top:4px}
 @media(max-width:640px){.st-key-row_nav{padding-bottom:44px}.stApp .st-key-row_nav button p{font-size:.7rem}
- .st-key-row_head .q-school{display:none}[data-testid="stMainBlockContainer"]{padding-bottom:10rem}.stApp .st-key-nav_admin button{padding:2px 9px;min-height:40px}}
+ .st-key-row_head .q-school{display:none}[data-testid="stMainBlockContainer"]{padding-bottom:10rem}
+ [class*="st-key-row_task"] [data-testid="stColumn"]:last-child,[class*="st-key-row_open"] [data-testid="stColumn"]:last-child{flex:0 0 96px!important}
+ .stApp :is([class*="st-key-row_task"],[class*="st-key-row_open"]) button{padding:4px 6px}.stApp :is([class*="st-key-row_task"],[class*="st-key-row_open"]) button p{white-space:normal;line-height:1.2;font-size:.88rem;text-align:center}
+ .q-kpis{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))!important}.q-kpis>div{padding:10px 12px}.q-kpis b{font-size:1.35rem}.q-kpis span{font-size:.8rem;line-height:1.25;display:block}
+ .q-hero>div:first-child{padding:16px 0 16px 16px}.q-hero .q-crew figure{width:78px}.q-hero .q-crew figure:nth-child(2){display:none}.q-week{gap:4px}.q-week span{width:27px;height:27px;font-size:.78rem}
+ .q-hero .q-crew.q-one figure{width:110px}}
 [class*="st-key-tabs_"] [data-testid="stHorizontalBlock"]{display:grid;gap:.6rem;
  grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
 [class*="st-key-tabs_"] [data-testid="stColumn"],[class*="st-key-nums_"] [data-testid="stColumn"]{width:auto;min-width:0;flex:none}
@@ -2594,7 +2642,7 @@ header[data-testid="stHeader"]{background:transparent}
 .q-parade{position:absolute;bottom:0;display:flex;justify-content:center;width:100%}.q-parade figure{margin:0;width:min(16.6%,130px)}
 .q-parade img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.q-parade figcaption{display:none}
 .q-parade.q-one figure{width:min(92%,760px)}.q-parade.q-one img{aspect-ratio:auto;height:34vh;object-position:50% 0;border-radius:12px 12px 0 0}
-.q-splash b{font-family:'Baloo Bhaijaan 2',sans-serif;font-size:2.4rem;font-weight:600}
+.q-splash b{font-family:'Poppins',sans-serif;font-size:2.4rem;font-weight:600}
 .q-load{width:180px;height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}
 .q-load i{display:block;height:100%;background:#FF8A00;animation:qload 2.1s ease forwards}
 @keyframes qload{from{width:0}to{width:100%}}@keyframes qout{to{opacity:0;visibility:hidden}}
@@ -2624,7 +2672,7 @@ header[data-testid="stHeader"]{background:transparent}
 .stElementContainer:has(>.st-key-away_tick),.st-key-away_tick{display:none!important}
 /* pop-up windows live outside .stApp */
 [data-testid="stDialog"] :is(p,li,label,button,h2){font-family:'Nunito','Segoe UI',sans-serif;color:#1B1B3A}
-[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Baloo Bhaijaan 2','Nunito',sans-serif;font-weight:600}
+[data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *{font-family:'Poppins','Nunito',sans-serif;font-weight:600}
 [data-testid="stDialog"] [class*="st-key-"] button{border-radius:8px;min-height:44px}[data-testid="stDialog"] button p{font-weight:700}
 [data-testid="stDialog"] [class*="st-key-cta_"] button{background:#F97316;border-color:#F97316}
 [data-testid="stDialog"] [class*="st-key-cta_"] button:hover{background:#EA6A0C;border-color:#EA6A0C}
@@ -2658,75 +2706,13 @@ header[data-testid="stHeader"]{background:transparent}
  .stApp:has(.st-key-row_nav) header[data-testid="stHeader"] :is(button,a){pointer-events:auto}}
 @media(max-width:640px){.q-badges{grid-template-columns:repeat(2,1fr)}
  .st-key-row_nav button p{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.2}
- .stApp .st-key-row_nav button p span{font-size:1.35rem}
- .st-key-nav_admin [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
- .st-key-nav_admin [data-testid="stColumn"]{flex:0 0 auto!important}}
-/* ---- the answer sheet look: options, progress and marked questions are bubbles, like on an exam sheet */
-.stApp h2{font-size:1.75rem;font-weight:700;line-height:1.25}.stApp h3{font-size:1.3rem;line-height:1.3}
-.q-big{font-size:1.8rem;font-weight:700;line-height:1.3}.q-top{font-size:1.3rem}
-.stApp [class*="st-key-opt_"] button{border-width:2px;border-color:#DCDDEA;border-radius:14px;min-height:60px}
-.stApp [class*="st-key-opt_"] button:hover{border-color:#4F46E5}
-.stApp [class*="st-key-opt_"] button[kind="primary"]{background:#EEF0FF;border-color:#4F46E5}
-.stApp [class*="st-key-opt_"] button[kind="primary"] p{color:#1B1B3A;font-weight:700}
-.stApp [class*="st-key-opt_"] button p strong{width:34px;height:34px}
-.stApp [class*="st-key-opt_"] button[kind="primary"] p strong{background:#4F46E5;border-color:#4F46E5;color:#fff}
-.q-ask{border:0;border-radius:18px;padding:24px 22px;font-size:1.3rem;box-shadow:0 0 0 1px #DCDDEA}
-.q-sheet{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
-.q-sheet i{width:26px;height:26px;border-radius:50%;border:2px solid #B9BCE8;background:#fff;color:#5B5D78;display:grid;place-items:center;
- font-style:normal;font-weight:700;font-size:.72rem;line-height:1;font-variant-numeric:tabular-nums}
-.q-sheet .q-on{background:#4F46E5;border-color:#4F46E5;color:#fff}.q-sheet .q-flag{border-color:#F97316;border-style:dashed}
-.q-sheet .q-now{outline:3px solid #F97316;outline-offset:1px}
-/* the main button of a screen can be pressed down */
-.stApp [class*="st-key-cta_"] button,[data-testid="stDialog"] [class*="st-key-cta_"] button{border-radius:12px;box-shadow:0 3px 0 #B9500A}
-.stApp [class*="st-key-cta_"] button:active,[data-testid="stDialog"] [class*="st-key-cta_"] button:active{transform:translateY(3px);box-shadow:none}
-/* home banner */
-.q-hero{flex-wrap:wrap;gap:0;background:#312E81;border-radius:20px}
-.q-hero>div:first-child{flex:1 1 0;padding-block:22px 18px}.stApp .q-hero h2{color:#fff;font-size:2rem}.stApp .q-hero p{color:#D5D7F7}
-.q-hero .q-ur{color:#D5D7F7}.q-hero .q-crew{align-self:flex-end}.q-hero .q-crew img{min-height:128px}
-.q-hero .q-crew figure:first-child{border-start-start-radius:14px}.q-hero .q-crew figure:last-child{border-start-end-radius:14px;margin-inline-end:16px}
-.q-level{flex:1 0 100%;background:#28256D;padding:12px 20px 16px;color:#fff;font-size:.95rem}
-.q-level .q-line span:last-child{color:#D5D7F7;font-weight:600}.q-level .q-bar{height:10px;border-radius:5px;background:#4A46A8}.q-level .q-bar i{background:#FF8A00;border-radius:5px}
-/* one colour for each subject */
-.q-c0{--tint:#D3DAFF}.q-c1{--tint:#BFE7FD}.q-c2{--tint:#FFDDB8}.q-c3{--tint:#C4F3D5}.q-c4{--tint:#E3DBFF}.q-c5{--tint:#FFD6E4}
-.q-head .q-tile[class*="q-c"]{background:var(--tint);border-radius:14px;width:56px;height:56px}
-.q-head:has(>.q-tile){align-items:flex-start}
-[class*="st-key-tile_"]{border:0;border-radius:18px;padding:18px 6px 10px}.stApp [class*="st-key-tile_"] button:is(*,:hover,:active,:focus){background:transparent}
-[class*="st-key-tile_"] button::after{border-radius:18px;border:2px solid transparent}[class*="st-key-tile_"]:hover button::after{border-color:#4F46E5}
-[class*="st-key-tile_"]:has(.q-c0){background:#D3DAFF}[class*="st-key-tile_"]:has(.q-c1){background:#BFE7FD}[class*="st-key-tile_"]:has(.q-c2){background:#FFDDB8}
-[class*="st-key-tile_"]:has(.q-c3){background:#C4F3D5}[class*="st-key-tile_"]:has(.q-c4){background:#E3DBFF}[class*="st-key-tile_"]:has(.q-c5){background:#FFD6E4}
-[class*="st-key-tile_"] .q-tile{font-size:2.1rem}
-[class*="st-key-card_"]{border-radius:16px}.q-bar{height:8px;border-radius:4px}.q-bar i{border-radius:4px}
-.q-stat b{font-size:1.45rem;line-height:1.25}.q-kpis b{font-size:2.1rem;line-height:1.2;color:#312E81}
-/* result */
-.q-ring{width:168px;height:168px}.q-ring div{width:136px;height:136px;font-size:2.2rem;font-weight:700}
-.q-score .q-stat:nth-child(1) b{color:#166534}.q-score .q-stat:nth-child(2) b{color:#B91C1C}.q-score .q-stat:last-child b{color:#9A3412}
-.q-step{border-radius:12px 12px 0 0;font-size:1.8rem}.q-poster{border-radius:20px}.stApp .q-poster h1{font-size:2.5rem;font-weight:700}
-/* the buttons under a paper are quiet, so the papers are easy to read */
-.stApp [class*="st-key-tabs_quiz_"] button[kind="secondary"]{min-height:40px;border-color:transparent;background:#F1F2FA}
-.stApp [class*="st-key-tabs_quiz_"] button[kind="secondary"]:hover{background:#E4E7FF}
-.st-key-tabs_quick [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
-.q-side{display:none}
-@media(max-width:640px){.stApp .q-hero h2{font-size:1.7rem}.q-hero .q-crew figure{width:62px}.q-hero .q-crew figure:nth-child(2){border-start-end-radius:14px;margin-inline-end:12px}
- .stApp .q-poster h1{font-size:1.6rem}.q-ask{font-size:1.2rem;padding:20px 18px}}
-/* staff on a computer: the menu is a list on the left */
-@media(min-width:1100px){.stApp:has(.st-key-nav_admin) [data-testid="stMain"]{padding-left:228px}
- .stApp .st-key-nav_admin{position:fixed;left:0;top:0;bottom:0;width:228px;z-index:98;background:#fff;border:0;border-right:1px solid #DCDDEA;padding:22px 12px;gap:14px;overflow-y:auto}
- .st-key-nav_admin .q-side{display:flex;padding:0 8px}
- .st-key-nav_admin [data-testid="stHorizontalBlock"]{flex-direction:column;flex-wrap:nowrap;gap:2px}
- .st-key-nav_admin [data-testid="stColumn"]{width:100%;flex:none}
- .stApp .st-key-nav_admin button{justify-content:flex-start;border:0;border-radius:10px;padding:4px 12px;min-height:40px}
- .stApp .st-key-nav_admin button>div{justify-content:flex-start}
- .stApp .st-key-nav_admin button:hover{background:#F1F2FA}.stApp .st-key-nav_admin button[kind="primary"]{background:#4F46E5;color:#fff}
- .st-key-nav_admin [data-testid="stColumn"]:has(.st-key-anav_cats){border-top:1px solid #DCDDEA;margin-top:8px;padding-top:10px}
- .stApp:has(.st-key-nav_admin) .st-key-row_head .q-top>:is(svg,img,div:not(.q-school)){display:none}
- .stApp:has(.st-key-nav_admin) [data-testid="stMainBlockContainer"]{padding-top:1.6rem}.stApp:has(.st-key-nav_admin) .st-key-row_head{margin-bottom:-.8rem}
- .stApp:has(.st-key-nav_admin) .st-key-row_head .q-school{border:0;padding:0;font-size:1rem}}
+ .stApp .st-key-row_nav button p span{font-size:1.35rem}}
 @media(prefers-reduced-motion:reduce){.q-splash,.q-load i{animation-duration:.01s}}
 </style>"""
 
 
 # Added only in Urdu mode: from right to left, Urdu letters, and the few places where left and right are written in the CSS above.
-# Latin letters and numbers keep Nunito and Baloo. Streamlit's own English words are hidden or replaced.
+# Latin letters and numbers keep Nunito and Poppins. Streamlit's own English words are hidden or replaced.
 UR_CSS = """<style>
 body{direction:rtl}
 .stApp,.stApp p,.stApp label,.stApp button,.stApp input,.stApp textarea,.stApp li,[data-testid="stDialog"] :is(p,li,label,button),
@@ -2734,7 +2720,7 @@ body{direction:rtl}
  {font-family:'Nunito','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.q-top,.q-big,.q-kpis b,.q-stat b,.q-time,.q-ring div,.q-step,.q-live-time,.q-splash b,
 [data-testid="stDialog"] h2,[data-testid="stDialog"] h2 *
- {font-family:'Baloo Bhaijaan 2','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
+ {font-family:'Poppins','Noto Naskh Arabic','Noto Sans Arabic','Geeza Pro','Segoe UI',Tahoma,sans-serif;letter-spacing:0;line-height:1.5}
 .stApp p,.stApp label,.q-meta,.q-stat span,.q-badges small,[data-testid="stDialog"] :is(p,li){line-height:1.75}
 .stApp .q-poster h1{line-height:1.6}.stApp .q-poster p{line-height:1.8}
 .stApp input,.stApp textarea{unicode-bidi:plaintext;text-align:start}
@@ -2743,7 +2729,7 @@ body{direction:rtl}
 [class*="st-key-opt_"] button p strong{margin-right:0;margin-left:12px;font-family:'Nunito',sans-serif}
 .q-tag{margin-left:0;margin-right:8px}.q-banner .q-tag{margin:8px 0 0}.q-top>div span{margin-left:0;margin-right:8px}
 .q-top .q-school{border-left:0;padding-left:0;border-right:1px solid #DCDDEA;padding-right:12px}
-.q-banner>div:first-child{padding:16px 20px 16px 0}
+.q-banner>div:first-child{padding:16px 20px 16px 0}.q-hero>div:first-child{padding:16px 16px 16px 0}
 .q-opt{unicode-bidi:normal}.q-head [dir="auto"]{text-align:right}
 .q-rev .q-tag{margin:0 8px}.q-row .q-status{text-align:right}
 [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p,[data-testid="stMarkdownContainer"] li,[data-testid="stMarkdown"] p,.stApp :is(h1,h2,h3,h4){text-align:start}
@@ -2892,18 +2878,6 @@ PEOPLE = {
 PEOPLE = {name: drawing(svg, name) for name, svg in PEOPLE.items()}
 
 
-def tint(title):
-    """Each subject always has the same one of six colours (.q-c0 to .q-c5)."""
-    return f"q-c{zlib.crc32(f'109{title.lower()}'.encode()) % 6}"
-
-
-def bubbles(a, now_at):
-    """The answer sheet of a running quiz: one bubble for each question. Filled: answered, orange: marked for later, ring: this question."""
-    return '<div class="q-sheet" aria-hidden="true">' + "".join(
-        f'<i class="{"q-on " if x is not None else ""}{"q-flag " if n in a["flags"] else ""}{"q-now" if n == now_at else ""}">{n + 1}</i>'
-        for n, x in enumerate(a["answers"])) + "</div>"
-
-
 def people_html(css, only=None):
     """Uploaded photos when the school has them, otherwise the drawn kids."""
     photos = json.loads(school_info(secret("DATABASE_URL")).get("photos") or "[]")
@@ -2988,8 +2962,8 @@ def flash(text):
     st.session_state.flash = text
 
 
-def stats_row(items, css=""):
-    st.html(f'<div class="q-stats {css}">' + "".join(
+def stats_row(items):
+    st.html('<div class="q-stats">' + "".join(
         f'<div class="q-stat"><b>{iso(esc(v))}</b><span>{esc(k)}</span></div>' for k, v in items) + "</div>")
 
 
@@ -3232,8 +3206,6 @@ def start_box(user, q):
         rules.append(t("Your teacher marks the short answers. Your result is complete after that."))
     if q["pass_mark"]:
         rules.append(t("You need {percent} or more to pass.", percent=f"{num(q['pass_mark'])}%"))
-    if q["late_answers"]:
-        rules.append(t("You can see the correct answers after the paper closes."))
     if q["watch"]:
         rules.append(t("Your teacher can see how many times you leave this page during the quiz."))
     st.markdown("\n".join(f"- {r}" for r in rules))
@@ -3258,9 +3230,10 @@ def quiz_cards(user, quizzes, where):
                 facts.append(t("Closes {date}", date=date_text(q["closes"])))
             best = f'<div class="q-meta">{t("Best score: {score}", score="<b>" + format(q["best"], "g") + "%</b>")}{grade_tag(q["best"])}</div>' if q["best"] is not None else \
                 f'<div class="q-meta">{t(WAITING)}</div>' if q["used"] else ""
-            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"])}">{esc(q["icon"])}</div><div><div class="q-name">{iso(esc(q["title"]))}'
-                    f'<span class="q-tag q-{q["difficulty"]}">{t(q["difficulty"])}</span></div>'
-                    f'<div class="q-meta">{facts_html(facts)}</div>{best}</div></div>')
+            last = f'<span class="q-tag q-Hard">{t("Closes soon")}</span>' if q["group"] == "open" and 0 < q["closes"] - now() < 86400 else ""
+            st.html(f'<div class="q-name">{esc(q["icon"])} {iso(esc(q["title"]))}'
+                    f'<span class="q-tag q-{q["difficulty"]}">{t(q["difficulty"])}</span>{last}</div>'
+                    f'<div class="q-meta">{facts_html(facts)}</div>{best}')
             if q["group"] == "open":
                 a, b = st.container(key=f"row_go_{where}_{q['id']}").columns(2) if q["used"] else (st, st)
                 if a.button(t(":material/replay: Play again" if q["used"] else ":material/play_arrow: Play"), key=f"cta_{where}_{q['id']}",
@@ -3290,6 +3263,29 @@ def start_practice(user, quiz_id=None):
     go("practice", practice={"qs": pool[:20], "i": 0, "pick": None, "good": 0})
 
 
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def study_days(uid):
+    """The days of this week (0 is Monday) on which the student finished a quiz or the daily challenge."""
+    start = day_start(today() - timedelta(days=today().weekday()))
+    return {datetime.fromtimestamp(x["at"], TZ).weekday() for x in rows(
+        "SELECT submitted_at AS at FROM results WHERE user_id=? AND submitted_at>=? "
+        "UNION ALL SELECT done_at FROM daily_answers WHERE user_id=? AND done_at>=?", uid, start, uid, start)}
+
+
+def hero(user, stats):
+    """The top of Home: name, level and the days of this week."""
+    level, percent, missing = level_of(stats["xp"])
+    done, streak = study_days(user["id"]), live_streak(user)
+    week = "".join(f'<span class="{"q-on" if n in done else ""} {"q-now" if n == today().weekday() else ""}" title="{t(day)}">{t(day)[0]}</span>'
+                   for n, day in enumerate(WEEKDAYS))
+    st.html(f'<div class="q-hero"><div><h2>{t("Hello, {name}!", name=esc(user["name"].split()[0]))}</h2>'
+            f'<div class="q-line"><b>{t("Level {n}", n=level)}</b><span>{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
+            f'<div class="q-bar"><i style="width:{percent}%"></i></div><div class="q-week">{week}</div>'
+            f'<small>{t("{n} day streak", n=streak) if streak else t("Take a quiz today to start a streak.")}</small></div>{people_html("q-crew", 2)}</div>')
+
+
 def home_page(user):
     with st.container(key="row_lang"):
         left, right = st.columns([5, 2])
@@ -3297,15 +3293,8 @@ def home_page(user):
             brand_bar()
         with right:
             lang_button("lang_home", user)
-    streak = live_streak(user)
-    fire = f'<span class="q-tag q-Medium">{t("{n} day streak", n=streak)}</span>' if streak else ""
     s = user_stats(user["id"])
-    level, percent, missing = level_of(s["xp"])
-    st.html(f'<div class="q-banner q-hero"><div><h2>{t("Hello, {name}!", name=esc(user["name"].split()[0]))}</h2>'
-            f'<p>{t("Ready to test your knowledge today?")}{also("آج پڑھائی جاری رکھیں")}</p>{fire}</div>{people_html("q-crew", 3)}'
-            f'<div class="q-level"><div class="q-line"><span>{t("Level {n}", n=level)}</span>'
-            f'<span>{t("{xp} XP to level {n}", xp=f"{missing:,}", n=level + 1)}</span></div>'
-            f'<div class="q-bar"><i style="width:{percent}%"></i></div></div></div>')
+    hero(user, s)
     if st.session_state.get("show_roll"):
         st.success(t("Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.", roll=md(user["roll_no"])))
     notes = notices_html(user)
@@ -3321,22 +3310,15 @@ def home_page(user):
         st.warning(t("Your quiz **{paper}** is still running.", paper=md(a["quiz_title"])))
         st.button(t("Resume quiz"), key="cta_resume", type="primary", width="stretch", on_click=play,
                   args=(user["id"], a["quiz_id"]))
-    daily_card(user)
-    spot, side = st.container(key="row_find").columns(2) if switch("live_quiz") else (st, None)
-    find = spot.text_input(t("Search quizzes"), placeholder=t("Search quizzes..."), label_visibility="collapsed", key="find")
-    if side:
-        with side:
-            game_button(user)
     quizzes = live_quizzes(user)
-    if find.strip():
-        word = find.strip().lower()
-        quiz_cards(user, [q for q in quizzes if word in (q["title"] + " " + q["category"]).lower()], "find")
-        return
-    stats_row([(t("Total XP"), f"{s['xp']:,}"), (t("Quizzes Taken"), s["taken"]), (t("Accuracy"), f"{s['accuracy']}%")])
-    if s["taken"]:
-        st.button(t(":material/fitness_center: Practise my mistakes"), key="practise_home", width="stretch", on_click=start_practice, args=(user,))
-    if switch("study_notes") and notes_exist(secret("DATABASE_URL")):
-        st.button(t(":material/menu_book: Study notes"), key="notes_home", width="stretch", on_click=go, args=("notes",))
+    # papers not tried yet come first, and of these the one that closes first
+    ready = sorted((q for q in quizzes if q["group"] == "open"), key=lambda q: (q["used"] > 0, q["closes"] or 1 << 60))
+    fresh = [q for q in ready if not q["used"]]
+    if fresh and not a:
+        st.subheader(t("Your next test"))
+        quiz_cards(user, fresh[:1], "next")
+    daily_card(user)
+    shortcuts(user, s)
     st.subheader(t("Categories"))
     cats = [c for c in rows("SELECT * FROM categories WHERE active=1 ORDER BY sort_order, title")
             if user["role"] != "student" or in_audience(c["classes"], c["students"], user)]
@@ -3345,22 +3327,47 @@ def home_page(user):
             for col, c in zip(st.columns(3), cats[i:i + 3]):
                 with col, st.container(key=f"tile_{c['id']}"):
                     icon = f'<img src="{esc(c["image"])}" alt="">' if c["image"] else esc(c["icon"])
-                    st.html(f'<div class="q-tile {tint(c["title"])}">{icon}</div>')
+                    st.html(f'<div class="q-tile">{icon}</div>')
                     st.button(md(c["title"]), key=f"cat_{c['id']}", width="stretch", on_click=go, args=("quizzes",),
                               kwargs={"cat_filter": c["title"]})
-    st.subheader(t("Featured Quizzes"))
-    # papers not tried yet come first
-    ready = sorted((q for q in quizzes if q["group"] == "open"), key=lambda q: q["used"] > 0)
-    quiz_cards(user, ready[:4], "home")
+                    papers = [q for q in quizzes if q["category_id"] == c["id"] and q["group"] != "upcoming"]
+                    done = sum(q["used"] > 0 for q in papers)
+                    st.html(f'<div class="q-part"><div class="q-bar"><i style="width:{100 * done / max(1, len(papers)):.0f}%"></i></div>'
+                            f'<div class="q-meta">{t("{n} of {total} done", n=done, total=len(papers)) if papers else t("No papers yet")}</div></div>')
+    others = [q for q in ready if a or q not in fresh[:1]]
+    st.subheader(t("More quizzes"))
+    quiz_cards(user, others[:4], "home")
     soon = sorted((q for q in quizzes if q["group"] == "upcoming"), key=lambda q: q["opens"])
     if soon:
         st.subheader(t("Coming soon"))
         quiz_cards(user, soon[:3], "soon")
 
 
+def shortcuts(user, stats):
+    """Big buttons for the things a student does often."""
+    notes, live = switch("study_notes") and notes_exist(secret("DATABASE_URL")), switch("live_quiz")
+    total = bool(stats["taken"]) + bool(notes) + live
+    if not total:
+        return
+    with st.container(key="tabs_short"):
+        cols = iter(st.columns(total))
+        if stats["taken"]:
+            next(cols).button(t(":material/fitness_center: Practise my mistakes"), key="practise_home", width="stretch", on_click=start_practice,
+                              args=(user,))
+        if notes:
+            next(cols).button(t(":material/menu_book: Study notes"), key="notes_home", width="stretch", on_click=go, args=("notes",))
+        if live:
+            with next(cols):
+                game_button(user)
+
+
 def quizzes_page(user):
     banner(t("Quizzes"), t("Choose a paper and start."), person="Scientist")
     quizzes = live_quizzes(user)
+    find = st.text_input(t("Search quizzes"), placeholder=t("Search quizzes..."), label_visibility="collapsed", key="find").strip().lower()
+    if find:  # in all groups, so the student does not have to know where a paper is
+        quiz_cards(user, [q for q in quizzes if find in (q["title"] + " " + q["category"]).lower()], "find")
+        return
     groups = {"open": t("Open"), "done": t("Completed"), "upcoming": t("Upcoming"), "missed": t("Missed")}
     groups = {g: f"{name} ({iso(sum(q['group'] == g for q in quizzes))})" for g, name in groups.items()}
     group = st.radio(t("Show"), list(groups), horizontal=True, key="quiz_group", format_func=groups.get)
@@ -3369,8 +3376,9 @@ def quizzes_page(user):
     wanted = st.session_state.get("cat_filter", "All")
     if wanted not in names:
         names.append(wanted)
-    category = st.selectbox(t("Category"), names, key="cat_filter", format_func=lambda c: t("All") if c == "All" else c)
-    level = st.radio(t("Difficulty"), ["All"] + LEVELS, horizontal=True, format_func=t)
+    a, b = st.container(key="row_filter").columns(2)
+    category = a.selectbox(t("Category"), names, key="cat_filter", format_func=lambda c: t("All") if c == "All" else c)
+    level = b.selectbox(t("Difficulty"), ["All"] + LEVELS, format_func=t)
     quiz_cards(user, [q for q in quizzes if category in ("All", q["category"]) and level in ("All", q["difficulty"])],
                "list")
 
@@ -3463,7 +3471,7 @@ def play_page(user):
     st.html(f'<div class="q-name">{iso(esc(a["quiz_title"]))}</div>')
     timer(a["deadline"])
     st.html(f'<div class="q-line"><span>{t("{n} of {total}", n=i + 1, total=total)}</span><span>{round(100 * (i + 1) / total)}%</span></div>'
-            + (bubbles(a, i) if total <= 40 else f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>'))
+            f'<div class="q-bar"><i style="width:{100 * (i + 1) / total}%"></i></div>')
     worth = f'<div class="q-meta">{points_text(q["p"])}</div>' if q.get("p") else ""
     st.html(f'<div class="q-ask">{esc(q["q"])}{picture_html(q.get("m"))}</div>{worth}')
     typed = text_answer(user["id"], a, i) if q.get("k") in ("blank", "short") else ""
@@ -3604,17 +3612,8 @@ def result_page(user):
         items.insert(2, (t("Skipped"), r["skipped"]))
     if wait:
         items.insert(2, (t("To be marked"), r["waiting"]))
-    stats_row(items, "q-score")
+    stats_row(items)
     st.caption(md(xp_note_text(r["xp_note"])))
-    answers_open = review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
-    if answers_open:
-        st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
-        if r["wrong"] or r["skipped"]:
-            st.button(t(":material/fitness_center: Practise the questions I missed"), width="stretch", on_click=start_practice,
-                      args=(user, r["quiz_id"]))
-    else:
-        st.info(t("You can see the correct answers after the paper closes.") if quiz and quiz["late_answers"] else
-                t("You can review the answers after your last attempt, or when the paper closes."))
     text = f"I scored {shown} in \"{r['quiz_title']}\" on Qwizly and earned {r['xp']} XP! Learn. Play. Win."
     if not wait:
         st.link_button(t(":material/share: Share Score on WhatsApp"), "https://wa.me/?text=" + quote(text), width="stretch")
@@ -3623,6 +3622,14 @@ def result_page(user):
     if earns_certificate(r):
         st.download_button(t(":material/workspace_premium: Download certificate"), certificate(r, user),
                            file_name(r["quiz_title"]) + "_certificate.html", "text/html", key="get_certificate", width="stretch")
+    answers_open = review_open(quiz) and (bool(quiz) or r["quiz_id"] not in paused_papers(user))
+    if answers_open:
+        st.button(t("Review Answers"), type="primary", width="stretch", on_click=go, args=("review",))
+        if r["wrong"] or r["skipped"]:
+            st.button(t(":material/fitness_center: Practise the questions I missed"), width="stretch", on_click=start_practice,
+                      args=(user, r["quiz_id"]))
+    else:
+        st.info(t("You can review the answers after your last attempt, or when the paper closes."))
     notes_after_quiz(user, r, answers_open)
     if quiz and quiz["group"] == "open":
         if st.button(t("Retake Quiz"), width="stretch"):
@@ -3802,23 +3809,18 @@ def review_html(detail, first=1, only_wrong=False):
 def review_open(quiz):
     """Correct answers stay hidden while the student can still retake a paper with limited attempts, now or after it opens again.
 
-    With late_answers they stay hidden until the paper is closed and nobody is still writing it.
     `quiz` is a row of live_quizzes, or None when the paper is gone. See also paused_papers."""
-    if quiz and quiz["late_answers"] and (quiz_state(quiz) in ("open", "upcoming") or
-                                          one("SELECT id FROM attempts WHERE quiz_id=? AND deadline>? LIMIT 1", quiz["id"], now())):
-        return False
     return not (quiz and quiz["max_attempts"] and quiz["group"] != "done")
 
 
 def paused_papers(user):
-    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left
-    or the paper shows its answers only after it closes.
+    """Papers that students cannot see now, but that can come back (a draft, or a hidden category), while this student has attempts left.
 
     Their answers stay hidden too. A teacher often moves a paper to draft only to correct a question."""
     return {x["id"] for x in rows("SELECT q.id FROM results r JOIN quizzes q ON q.id=r.quiz_id LEFT JOIN categories c ON c.id=q.category_id "
-                                  "WHERE r.user_id=? AND (q.max_attempts>0 OR q.late_answers=1) AND (q.closes=0 OR q.closes>?) AND "
+                                  "WHERE r.user_id=? AND q.max_attempts>0 AND (q.closes=0 OR q.closes>?) AND "
                                   "(q.status='draft' OR (q.status='published' AND c.active=0)) "
-                                  "GROUP BY q.id, q.max_attempts, q.late_answers HAVING COUNT(*)<q.max_attempts OR q.late_answers=1", user["id"], now())}
+                                  "GROUP BY q.id, q.max_attempts HAVING COUNT(*)<q.max_attempts", user["id"], now())}
 
 
 def review_page(user):
@@ -3871,6 +3873,11 @@ def leaderboard_page(user):
     if not board:
         st.info(t("No XP earned in this period yet. Play a quiz and take the first place!"))
         return
+    place = next((n for n, b in enumerate(board) if b["id"] == user["id"]), 0)
+    if place:
+        above = board[place - 1]
+        text = t("{xp} XP more and you pass {name}.", xp=f"{above['xp'] - board[place]['xp'] + 1:,}", name=esc(above["name"]))
+        st.html(f'<div class="q-note"><div class="q-body"><b>{text}</b></div></div>')
     listed = board[3:10] + [b for b in board[10:] if b["id"] == user["id"]]
     faces = get_profiles([b["id"] for b in board[:3] + listed]) if profiles_on() else {}
     pods = ""
@@ -3931,8 +3938,20 @@ def profile_page(user):
             f'<div class="q-big">{iso(esc(user["name"]))}</div>'
             f'<div class="q-meta">{facts_html(filter(None, [user["roll_no"], real_email(user), user["class_name"]]))}'
             f'</div>{status_html(mine)}</div>')
-    if allowed:
-        photo_and_status(user, mine)
+    names = {"progress": t(":material/insights: Progress"), "results": t(":material/fact_check: Results"), "settings": t(":material/settings: Settings")}
+    view = st.radio(t("Show"), list(names), horizontal=True, label_visibility="collapsed", key="profile_view", format_func=names.get)
+    if view == "settings":
+        profile_settings(user, mine, allowed)
+    elif view == "results":
+        profile_results(user)
+    else:
+        profile_progress(user)
+    if user["role"] != "student":
+        st.button("Open admin panel", key="cta_admin", type="primary", width="stretch",
+                  on_click=lambda: st.session_state.update(student_view=False))
+
+
+def profile_progress(user):
     s = user_stats(user["id"])
     stats_row([(t("Total XP"), f"{s['xp']:,}"), (t("Quizzes"), s["taken"]), (t("Accuracy"), f"{s['accuracy']}%"),
                (t("Day streak"), live_streak(user))])
@@ -3959,24 +3978,28 @@ def profile_page(user):
         st.subheader(t("My subjects"))
         st.html('<div class="q-panel">' + bars(sorted(((name, sum(x) / len(x), t("{n} attempt" if len(x) == 1 else "{n} attempts", n=len(x))) for name, x in subjects.items()),
                                                       key=lambda x: -x[1])) + "</div>")
-    st.subheader(t("My results"))
+
+
+def profile_results(user):
     history = rows("SELECT id, quiz_title, score, waiting, xp, submitted_at FROM results WHERE user_id=? "
-                   "ORDER BY submitted_at DESC LIMIT 20", user["id"])
+                   "ORDER BY submitted_at DESC LIMIT 50", user["id"])
     if not history:
         st.info(t("You have not taken a quiz yet."))
     for r in history:
         got = t(WAITING) if r["waiting"] else f"{md(format(r['score'], 'g'))}% ({md(grade(r['score']))})"
         st.button(t("{paper},  {result},  {xp} XP,  {date}", paper=md(r["quiz_title"]), result=got, xp=r["xp"], date=md(date_text(r["submitted_at"]))), key=f"res_{r['id']}", width="stretch",
                   on_click=go, args=("result",), kwargs={"result_id": r["id"]})
+
+
+def profile_settings(user, mine, allowed):
+    if allowed:
+        photo_and_status(user, mine)
     if user["role"] == "student" and not switch("student_edit"):
         st.caption(t("To correct your name or class, please ask your school."))
     else:
         edit_profile(user)
     if user["pw"]:
         change_password(user)
-    if user["role"] != "student":
-        st.button("Open admin panel", key="cta_admin", type="primary", width="stretch",
-                  on_click=lambda: st.session_state.update(student_view=False))
     st.button(t("Log out"), width="stretch", on_click=log_out)
 
 
@@ -4253,81 +4276,134 @@ def confirm(label, key, action, *args):
 
 
 # ---- dashboard
+NOT_TAKEN = ":material/person_off: Not taken"
+BACKUP_DAYS = 7           # the dashboard asks for a new full backup after this time
+
+
+def dashboard_tasks(user, papers, own, args):
+    """Work that waits for this person: (title, detail, button, page, what to open there)."""
+    out = []
+    if attendance_on() and (user["role"] == "admin" or teacher_classes(user)) and not one("SELECT day FROM holidays WHERE day=?", str(today())):
+        students = attendance_of_day(user, today())
+        left = [c for c in attendance_classes(user) if in_class(students, c) and not is_marked(students, c)]
+        if left:
+            out.append(("Attendance of 1 class is not marked today" if len(left) == 1 else f"Attendance of {len(left)} classes are not marked today", ", ".join(left),
+                        "Mark", "attend", {}))
+    marking = rows("SELECT r.quiz_id, SUM(r.waiting) AS n FROM results r JOIN quizzes q ON q.id=r.quiz_id WHERE r.waiting>0" + own +
+                   " GROUP BY r.quiz_id ORDER BY MIN(r.submitted_at)", *args)
+    if marking:
+        out.append((f"{count(sum(int(x['n']) for x in marking), 'short answer')} to mark", f"In {count(len(marking), 'paper')}. Students wait for these marks.",
+                    "Mark answers", "results", {"result_quiz": marking[0]["quiz_id"], "result_view": TO_MARK, "results_of": ONE_PAPER}))
+    reported = open_reports(user)
+    if reported:
+        out.append((f"{count(len(reported), 'question')} reported by students", reported[0]["question"][:90], "Check", "questions", {"q_view": REPORTS}))
+    drafts = [q for q in papers if q["status"] == "draft"]
+    if drafts:
+        out.append((f"{count(len(drafts), 'draft paper')} not published yet", ", ".join(q["title"] for q in drafts[:3]) + (" and more" if len(drafts) > 3 else ""),
+                    "Open papers", "papers", {"papers_show": "Draft"}))
+    if user["role"] == "admin":
+        last = one("SELECT v FROM settings WHERE k='last_backup'")
+        days = (now() - int(last["v"])) // 86400 if last else None
+        if days is None or days >= BACKUP_DAYS:
+            out.append(("Make a full backup", "No full backup was made yet." if days is None else f"The last one is {count(days, 'day')} old.", "Open", "school", {}))
+    return out
+
+
+def open_papers(user, papers):
+    """How many students have taken each open paper, the paper that closes first on top."""
+    live = sorted((q for q in papers if quiz_state(q) == "open"), key=lambda q: (q["closes"] or 1 << 60, -q["created_at"]))
+    if not live:
+        st.html('<div class="q-empty">No paper is open for students now.</div>')
+        return
+    mine, args = only_mine(user)
+    students = rows("SELECT u.id, u.class_name FROM users u WHERE u.role='student' AND u.banned=0" + mine, *args)
+    show = live[:5]
+    taken = {}
+    for x in rows(f"SELECT DISTINCT quiz_id, user_id FROM results WHERE quiz_id IN ({','.join('?' * len(show))})", *(q["id"] for q in show)):
+        taken.setdefault(x["quiz_id"], set()).add(x["user_id"])
+    for q in show:
+        group = {u["id"] for u in students if paper_is_for(q, u)}
+        done = len(group & taken.get(q["id"], set()))
+        facts = [f"{done} of {count(len(group), 'student')} done", "closes " + when(q["closes"]) if q["closes"] else "no closing time"]
+        with st.container(key=f"row_open_{q['id']}"):
+            a, b = st.columns(2)
+            a.html(f'<div class="q-name" dir="auto">{esc(q["title"])}</div><div class="q-bar" style="margin:6px 0"><i style="width:{100 * done / max(1, len(group)):.0f}%"></i></div>'
+                   f'<div class="q-meta">{facts_html(facts)}</div>')
+            b.button("See results" if done >= len(group) else "Who is missing", key=f"miss_{q['id']}", width="stretch", on_click=to, args=("results",),
+                     kwargs={"result_quiz": q["id"], "results_of": ONE_PAPER, **({} if done >= len(group) or not q["plays"] else {"result_view": NOT_TAKEN})})
+    if len(live) > 5:
+        st.caption(f"and {len(live) - 5} more in Papers")
+
+
 def admin_dashboard(user):
     boss = user["role"] == "admin"
     own, args = own_results(user)
-    start = day_start(today())
-    page_head(f"Hello, {user['name'].split()[0]}!", "Create papers, add MCQs and see how your students are doing.",
-         "کنٹرول پینل — تمام کام ایک جگہ")
-    mine = staff_quizzes(user)
-    items = [("Active papers", sum(q["status"] == "published" for q in mine)),
-             ("Attempts today",
-              one("SELECT COUNT(*) AS n FROM results r WHERE r.submitted_at>=?" + own, start, *args)["n"])]
+    page_head(f"Hello, {user['name'].split()[0]}!", day_text(today()) + ". Here is what needs you today.", "کنٹرول پینل — تمام کام ایک جگہ")
+    papers = staff_quizzes(user)
+    days = [today() - timedelta(days=n) for n in range(13, -1, -1)]
+    recent = rows("SELECT r.submitted_at, r.score, r.waiting FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
+    counts, week = {d: 0 for d in days}, []
+    for x in recent:
+        d = datetime.fromtimestamp(x["submitted_at"], TZ).date()
+        if d in counts:
+            counts[d] += 1
+        if d > today() - timedelta(days=7) and not x["waiting"]:
+            week.append(x["score"])
+    items = [("Open papers", sum(quiz_state(q) == "open" for q in papers)), ("Attempts today", counts[today()]),
+             ("Average score, 7 days", f"{sum(week) / len(week):.0f}%" if week else "-")]
     if boss:
-        items.insert(0, ("Total students", one("SELECT COUNT(*) AS n FROM users WHERE role='student'")["n"]))
-        items.append(("Active users today", one("SELECT COUNT(*) AS n FROM users WHERE last_seen>=? AND "
-                                                     "role='student'", start)["n"]))
+        x = one("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END),0) AS active FROM users WHERE role='student'", day_start(today()))
+        items = [("Students", x["n"]), ("Students active today", int(x["active"]))] + items
     kpis(items)
-    waiting = len(open_reports(user))
-    if waiting:
-        st.button(f":material/flag: {count(waiting, 'question')} reported by students. Check now", key="cta_reports", width="stretch",
-                  on_click=to, args=("questions",), kwargs={"q_view": REPORTS})
-    papers = rows("SELECT r.quiz_id, SUM(r.waiting) AS n FROM results r JOIN quizzes q ON q.id=r.quiz_id WHERE r.waiting>0" + own +
-                  " GROUP BY r.quiz_id ORDER BY MIN(r.submitted_at)", *args)
-    if papers:
-        st.button(f":material/rate_review: {count(sum(int(p['n']) for p in papers), 'short answer')} to mark in {count(len(papers), 'paper')}. Mark now",
-                  key="cta_tomark", width="stretch", on_click=to, args=("results",),
-                  kwargs={"result_quiz": papers[0]["quiz_id"], "result_view": TO_MARK, "results_of": ONE_PAPER})
-    todo = [q for q in mine if q["status"] == "draft"]
-    if todo:
-        st.html(f'<div class="q-note"><div class="q-name">{count(len(todo), "draft paper")} not published yet</div>'
-                f'<div class="q-body">{esc(", ".join(q["title"] for q in todo[:5]))}{" and more" if len(todo) > 5 else ""}</div></div>')
-    st.subheader("Quick actions")
     with st.container(key="tabs_quick"):
-        marks = bool(attendance_on() and (boss or teacher_classes(user)))
-        cols = st.columns((6 if boss else 3) + marks)
-        if marks:
-            cols[-2].button(":material/event_available: Attendance", key="quick_a", width="stretch", on_click=to, args=("attend",))
-        cols[-1].button(":material/inventory_2: Question bank", key="quick_b", width="stretch", on_click=to, args=("questions",),
-                        kwargs={"q_view": BANK})
+        cols = st.columns(4)
         cols[0].button(":material/add_circle: Create a paper", key="cta_quick", type="primary", width="stretch", on_click=to, args=("create",))
-        cols[1].button(":material/quiz: Add questions", key="quick_q", width="stretch", on_click=to, args=("questions",))
+        cols[1].button(":material/inventory_2: Question bank", key="quick_b", width="stretch", on_click=to, args=("questions",), kwargs={"q_view": BANK})
+        cols[2].button(":material/campaign: Post a notice", key="quick_n", width="stretch", on_click=to, args=("notices",))
         if boss:
-            cols[2].button(":material/folder: Add a category", key="quick_c", width="stretch", on_click=to, args=("cats",))
-            cols[4].button(":material/school: Add a class", key="quick_k", width="stretch", on_click=to, args=("classes",))
-            cols[3].button(":material/group: Manage users", key="quick_u", width="stretch", on_click=to, args=("users",))
+            cols[3].button(":material/person_add: Add a student", key="quick_u", width="stretch", on_click=to, args=("users",),
+                           kwargs={"users_view": ":material/add: Add student"})
+        else:
+            cols[3].button(":material/bar_chart: See results", key="quick_r", width="stretch", on_click=to, args=("results",))
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="card_tasks"):
+        st.subheader("Waiting for you")
+        tasks = dashboard_tasks(user, papers, own, args)
+        for n, (title, detail, label, page, extra) in enumerate(tasks):
+            with st.container(key=f"row_task{n}"):
+                a, b = st.columns(2)
+                a.html(f'<div class="q-task"><span></span><div><div class="q-name">{esc(title)}</div><div class="q-meta" dir="auto">{esc(detail)}</div></div></div>')
+                b.button(label, key=f"task_{page}" if page != "questions" else "cta_reports", width="stretch", on_click=to, args=(page,), kwargs=extra)
+        if not tasks:
+            st.html('<div class="q-empty">Everything is done. Nothing waits for you.</div>')
+    with right, st.container(border=True, key="card_open"):
+        st.subheader("Open papers")
+        open_papers(user, papers)
     left, right = st.columns(2)
     with left, st.container(border=True, key="card_chart"):
         st.subheader("Attempts, last 14 days")
-        days = [today() - timedelta(days=n) for n in range(13, -1, -1)]
-        found = rows("SELECT r.submitted_at FROM results r WHERE r.submitted_at>=?" + own, day_start(days[0]), *args)
-        counts = {d: 0 for d in days}
-        for f in found:
-            d = datetime.fromtimestamp(f["submitted_at"], TZ).date()
-            if d in counts:
-                counts[d] += 1
         import altair as alt
         data = pd.DataFrame({"Day": [d.strftime("%d %b") for d in days], "Attempts": list(counts.values())})
         st.altair_chart(alt.Chart(data).mark_bar(color="#4F46E5", cornerRadiusEnd=4).encode(
             x=alt.X("Day:N", sort=None, title=None, scale=alt.Scale(paddingInner=0.25), axis=alt.Axis(labelAngle=0, labelOverlap=True, ticks=False)),
             y=alt.Y("Attempts:Q", title=None, axis=alt.Axis(tickMinStep=1, tickCount=4, format="d")),
-            tooltip=["Day", "Attempts"]).properties(height=260).configure(background="#FFFFFF"), width="stretch")
-    with right, st.container(border=True, key="card_top"):
-        st.subheader("Top categories")
-        top = rows("SELECT c.title, c.icon, COUNT(*) AS attempts, AVG(r.score) AS score FROM results r "
-                   "JOIN categories c ON c.id=r.category_id WHERE r.waiting=0" + own +
-                   " GROUP BY c.id, c.title, c.icon ORDER BY AVG(r.score) DESC", *args)
-        st.html("".join(f'<div style="margin-bottom:12px"><div class="q-line"><span>{esc(t["icon"])} {esc(t["title"])}</span>'
-                        f'<span>{float(t["score"]):.0f}%</span></div><div class="q-bar"><i style="width:'
-                        f'{float(t["score"]):.0f}%"></i></div><div class="q-meta">{t["attempts"]} attempt{"" if t["attempts"] == 1 else "s"}</div></div>'
-                        for t in top[:6]) or '<div class="q-meta">Average scores show here after the first attempt.</div>')
+            tooltip=["Day", "Attempts"]).properties(height=240).configure(background="#FFFFFF"), width="stretch")
+    with right, st.container(border=True, key="card_help"):
+        st.subheader("Students who need help")
+        weak = rows("SELECT u.name, u.class_name, COUNT(*) AS n, AVG(r.score) AS score FROM results r JOIN users u ON u.id=r.user_id "
+                    "WHERE r.waiting=0 AND u.role='student' AND u.banned=0 AND r.submitted_at>=?" + own +
+                    " GROUP BY u.id, u.name, u.class_name HAVING COUNT(*)>=2 AND AVG(r.score)<50 ORDER BY AVG(r.score) LIMIT 5",
+                    now() - 30 * 86400, *args)
+        st.html(bars([(x["name"], float(x["score"]), ", ".join(filter(None, [x["class_name"], count(x["n"], "attempt")]))) for x in weak]) if weak else
+                '<div class="q-empty">No student is below 50% in the last 30 days.</div>')
+        st.caption("Average below 50% in 2 or more attempts, last 30 days.")
     st.subheader("Latest attempts")
     last = rows("SELECT u.id, u.name, u.class_name, r.quiz_title, r.score, r.waiting, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
                 "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
     faces = get_profiles([r["id"] for r in last]) if profiles_on() else {}
     st.html("".join(f'<div class="q-row"><span></span>{avatar(r["name"], faces.get(r["id"]))}<div>{esc(r["name"])}'
                     f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div>'
-                    f'<span>{WAITING if r["waiting"] else format(r["score"], "g") + "%" + grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-meta">No attempts yet.</div>')
+                    f'<span>{WAITING if r["waiting"] else format(r["score"], "g") + "%" + grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-empty">No attempts yet.</div>')
 
 
 # ---- categories
@@ -4435,10 +4511,10 @@ def admin_categories(user):
 
 # ---- create paper
 PAPER_COLUMNS = ["title", "category_id", "difficulty", "test_type", "minutes", "question_count", "marks", "minus",
-                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark", "late_answers"]
+                 "max_attempts", "opens", "closes", "randomize", "mix_options", "classes", "watch", "pass_mark"]
 NEW_PAPER = {"title": "", "category_id": "", "difficulty": "Easy", "test_type": "Daily", "minutes": 15, "question_count": 0,
              "marks": 1, "minus": 0, "max_attempts": 1, "opens": 0, "closes": 0, "randomize": 1, "mix_options": 1,
-             "classes": "", "watch": 0, "pass_mark": 0, "late_answers": 0}
+             "classes": "", "watch": 0, "pass_mark": 0}
 
 
 def paper_settings(q, key, names, user=None):
@@ -4487,9 +4563,6 @@ def paper_settings(q, key, names, user=None):
     mix = a.checkbox("Mix the question order", bool(q["randomize"]), key=f"px_{key}")
     mix_options = b.checkbox("Mix the option order", bool(q["mix_options"]), key=f"pq_{key}")
     watch = more.checkbox("Count how often a student leaves the page (students are told before they start)", bool(q["watch"]), key=f"pw_{key}")
-    late = more.checkbox("Show the correct answers only after the paper closes", bool(q["late_answers"]), key=f"pv_{key}",
-                         help="Students see their marks at once, but not the correct answers. Set a closing time above, or press Close in Papers. "
-                              "Until then the answers stay hidden.")
     new_category = " ".join(new_category.split())
     error = ("Enter a paper name." if not title.strip() else
              "Enter the new category name." if category == "new" and not new_category else
@@ -4497,7 +4570,7 @@ def paper_settings(q, key, names, user=None):
              "The closing time must be after the opening time." if opens and closes and closes <= opens else None)
     values = dict(zip(PAPER_COLUMNS, (title.strip(), category, level, kind, int(minutes), int(show), float(marks),
                                       float(minus), int(tries), opens, closes, int(mix), int(mix_options),
-                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark), int(late))))
+                                      json.dumps(classes) if classes else "", int(watch), float(pass_mark))))
     error = error or (paper_error(user, values, q if "id" in q else None) if user else None)
     return values, new_category, error
 
@@ -5150,7 +5223,7 @@ def admin_papers(user):
     quizzes = staff_quizzes(user)
     a, b = st.columns(2)
     word = a.text_input("Search papers", placeholder="Search by paper or category").strip().lower()
-    show = b.radio("Show", ["All", "Published", "Draft", "Closed"], horizontal=True)
+    show = b.radio("Show", ["All", "Published", "Draft", "Closed"], horizontal=True, key="papers_show")
     quizzes = [q for q in quizzes if word in f"{q['title']} {q['category']}".lower() and
                show in ("All", q["status"].capitalize())]
     if not quizzes:
@@ -5168,12 +5241,11 @@ def admin_papers(user):
             limit = audience_text(q["cat_classes"], q["cat_students"])
             more += ["category " + limit] if limit else []
             more += ["counts leaving the page"] if q["watch"] else []
-            more += ["answers shown after closing"] if q["late_answers"] else []
             more += ["opens " + when(q["opens"])] if q["opens"] else []
             more += ["closes " + when(q["closes"])] if q["closes"] else []
             main_facts = [q["category"] or "No category", f"{q['bank']} questions, {each} for each student",
                           f"{q['minutes']} min", count(q["plays"], "attempt") + " so far"]
-            st.html(f'<div class="q-head"><div class="q-tile {tint(q["category"] or "")}">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
+            st.html(f'<div class="q-head"><div class="q-tile">{esc(q["icon"] or "📘")}</div><div><div class="q-name">'
                     f'{esc(q["title"])}{state}<span class="q-tag q-{q["difficulty"]}">{q["difficulty"]}</span></div>'
                     f'<div class="q-meta">{facts_html(main_facts)}</div>'
                     f'<div class="q-meta">{facts_html(more)}</div></div></div>')
@@ -5624,7 +5696,7 @@ def admin_results(user):
          ([("Passed", f"{sum(pass_text(b) == 'Pass' for b in best)} of {sum(b['pass_mark'] > 0 for b in best)}")]
           if any(b["pass_mark"] for b in best) else []))
     view = st.radio("View", [":material/leaderboard: Ranking", ":material/article: Answer sheets", ":material/query_stats: Question analysis",
-                             ":material/person_off: Not taken",
+                             NOT_TAKEN,
                              PARENTS] +
                     ([TO_MARK] if waiting or st.session_state.get("result_view") == TO_MARK else []), horizontal=True,
                     label_visibility="collapsed", key="result_view", format_func=lambda v: f"{v} ({sum(f['waiting'] for f in waiting)})" if v == TO_MARK else v)
@@ -5649,7 +5721,7 @@ def admin_results(user):
         st.html(ur("مشکل سوالات سب سے پہلے"))
         st.html(report_html(question_report([json.loads(f["detail"]) for f in rows(
             f"SELECT r.detail FROM results r JOIN users u ON u.id=r.user_id WHERE r.quiz_id=?{mine}", quiz["id"], *args)])))
-    elif view.startswith(":material/person_off:"):
+    elif view == NOT_TAKEN:
         missing_list(quiz, missing)
     elif view == PARENTS:
         parent_messages(user, best)
@@ -7122,6 +7194,7 @@ def backup_box(user):
     if st.button(":material/save: Prepare full backup", key="make_full"):
         with st.spinner("Preparing the backup..."):
             ss.full_backup = full_backup()
+        execute("INSERT INTO settings(k, v) VALUES('last_backup', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", str(now()))
     if ss.get("full_backup"):
         st.download_button(":material/download: Download full backup", ss.full_backup,
                            f"Qwizly_backup_{datetime.now(TZ):%Y-%m-%d_%H-%M}.zip", "application/zip", key="get_full", type="primary")
@@ -7606,6 +7679,46 @@ def admin_school(user):
     st.rerun()
 
 
+MENU = {"Every day": ["dash", "attend", "live", "notices"], "Papers": ["create", "papers", "questions", "notes", "cats"],
+        "Students": ["users", "classes", "results", "analytics"], "Settings": ["school"]}
+
+
+def menu_buttons(pages, page, key, names=None):
+    for title, group in MENU.items():
+        group = [name for name in group if name in pages and name not in (names or ())]
+        if group:
+            st.html(f'<div class="q-group">{title}</div>')
+        for name in group:
+            if st.button(pages[name][0], key=f"{key}_{name}", width="stretch", type="primary" if name == page else "tertiary", on_click=to, args=(name,)):
+                if key == "more":
+                    st.rerun()  # closes the window
+
+
+@st.dialog("All pages")
+def more_pages(pages, page, main):
+    with st.container(key="more_nav"):
+        menu_buttons(pages, page, "more", main)
+
+
+def staff_menu(pages, page, boss):
+    """A side menu on a computer. A phone gets a bar with 4 pages, and the others under More. CSS shows one of them."""
+    with st.container(key="side_nav"):
+        brand_bar("Admin" if boss else "Teacher")
+        menu_buttons(pages, page, "anav")
+        st.html('<div class="q-group">Account</div>')
+        st.button(":material/smartphone: Student view", key="side_view", type="tertiary", width="stretch",
+                  on_click=lambda: st.session_state.update(student_view=True, page="home"))
+        st.button(":material/logout: Log out", key="side_out", type="tertiary", width="stretch", on_click=log_out)
+    main = [name for name in ("dash", "papers", "attend", "results", "questions") if name in pages][:4]
+    with st.container(key="row_anav"):
+        cols = st.columns(5)
+        for col, name in zip(cols, main):
+            col.button(pages[name][0], key=f"mnav_{name}", width="stretch", type="primary" if name == page else "secondary", on_click=to, args=(name,))
+        more = cols[4].button(":material/menu: More", key="mnav_more", width="stretch", type="secondary" if page in main else "primary")
+    if more:
+        more_pages(pages, page, main)
+
+
 def admin_panel(user):
     boss = user["role"] == "admin"
     pages = {"dash": (":material/dashboard: Dashboard", admin_dashboard), "create": (":material/add_circle: Create", admin_create),
@@ -7639,11 +7752,7 @@ def admin_panel(user):
             st.button(":material/smartphone: Student view", width="stretch",
                       on_click=lambda: st.session_state.update(student_view=True, page="home"))
             st.button(":material/logout: Log out", width="stretch", on_click=log_out)
-    with st.container(key="nav_admin"):
-        st.html(f'<div class="q-top q-side">{logo(34)}<div>Qwizly<span>{"Admin" if boss else "Teacher"}</span></div></div>')
-        for col, (name, (label, _)) in zip(st.columns(len(pages)), pages.items()):
-            col.button(label, key=f"anav_{name}", width="stretch", type="primary" if name == page else "tertiary",
-                       on_click=to, args=(name,))
+    staff_menu(pages, page, boss)
     if boss and page in ("dash", "users") and not secret("DATABASE_URL"):
         st.warning("Data is saved in a temporary file. On Streamlit Cloud it is lost when the app restarts. "
                    "Add DATABASE_URL in the app secrets before real students join.")
@@ -7667,7 +7776,7 @@ LIVE_BOSS = ("EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.banned=0 AND "
 LIVE_CSS = """<style>
 @keyframes qshow{from{visibility:hidden}to{visibility:visible}}
 .stApp .st-key-live_code input{font-size:1.6rem;letter-spacing:.2em;text-align:center}.st-key-live_code [data-testid="InputInstructions"]{display:none}
-.q-code{font-family:'Baloo Bhaijaan 2',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#312E81;text-align:center;white-space:nowrap}
+.q-code{font-family:'Poppins',sans-serif;font-weight:700;font-size:clamp(3.2rem,13vw,8.5rem);line-height:1.1;letter-spacing:.06em;color:#312E81;text-align:center;white-space:nowrap}
 .q-code-line{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-weight:700;color:#44465E;font-size:1.1rem}.q-code-line b{color:#312E81;font-size:1.3rem;letter-spacing:.05em}
 .q-names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}.q-names span{background:#E0E7FF;color:#312E81;border-radius:8px;padding:6px 14px;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
 .q-ask.q-wide{font-size:clamp(1.3rem,2.7vw,2.1rem);line-height:1.35;padding:22px 26px}
@@ -7676,12 +7785,12 @@ LIVE_CSS = """<style>
 .q-choices i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #4F46E5;color:#4F46E5;font-style:normal;font-size:1.2rem}
 .q-choices span{flex:1;min-width:0;unicode-bidi:plaintext}.q-choices small{flex:none;font-size:1.1rem;color:#44465E}
 .q-choices .q-good{background:#DCFCE7;border-color:#22C55E}.q-choices .q-good i{background:#166534;border-color:#166534;color:#fff}
-.q-live-time{font-family:'Baloo Bhaijaan 2',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.q-live-time{font-family:'Poppins',sans-serif;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
 .q-live-host .q-live-time{font-size:clamp(1.8rem,4vw,3rem)}
 .q-count{text-align:center;font-weight:700;font-size:1.4rem;color:#312E81;margin:4px 0}
 .q-list .q-row{font-size:clamp(1rem,1.8vw,1.35rem);padding:9px 18px}.q-list .q-row>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .stApp .st-key-live_box [class*="st-key-opt_"] button{min-height:66px}.stApp .st-key-live_box [class*="st-key-opt_"] button p{font-size:1.12rem}
-.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1}
+.stApp .st-key-live_box button:disabled{opacity:.6}.stApp .st-key-live_box button[kind="primary"]:disabled{opacity:1;background:#4F46E5}
 .q-said{border-radius:12px;padding:14px 16px;text-align:center;font-weight:700;font-size:1.3rem;border:2px solid #C9CBDD;background:#fff}
 .q-said.q-good{background:#DCFCE7;border-color:#22C55E}.q-said.q-bad{background:#FEE2E2;border-color:#EF4444}
 .q-said small{display:block;font-size:.95rem;font-weight:600}
@@ -7911,7 +8020,7 @@ box.classList.toggle("q-low", ms < 5000); if (ms <= 0) clearInterval(window.qwiz
 
 # ---- live class quiz: student
 def game_button(user):
-    """The small button on Home, next to the search."""
+    """The button on Home, next to the other shortcuts."""
     mine = game_of(user["id"])
     if mine:
         st.button(t("Back to live quiz"), key="cta_live", type="primary", width="stretch", on_click=game_enter,
