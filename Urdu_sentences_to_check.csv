@@ -4,6 +4,12 @@ Easy,آسان
 Medium,درمیانہ
 Hard,مشکل
 Daily,روزانہ
+Practice,مشق
+Practice papers,مشقی پیپر
+:material/edit_note: Practice papers,:material/edit_note: مشقی پیپر
+This is a practice paper. Take it as often as you like. The result does not count with your regular tests.,یہ مشقی پیپر ہے۔ آپ اسے جتنی بار چاہیں حل کریں۔ اس کا رزلٹ آپ کے باقاعدہ ٹیسٹوں میں شامل نہیں ہوگا۔
+Practice paper: no quiz XP,مشقی پیپر: کوئز کے XP نہیں ملتے
+The answers of this old attempt are not kept. Only the newest 10 attempts can be reviewed.,اس پرانی کوشش کے جوابات محفوظ نہیں ہیں۔ صرف آخری 10 کوششوں کے جوابات دیکھے جا سکتے ہیں۔
 Weekly,ہفتہ وار
 Monthly,ماہانہ
 All Time,شروع سے اب تک
@@ -92,7 +98,6 @@ The database is not reachable. App owner: check DATABASE_URL in the secrets and 
 :material/emoji_events: Leaderboard,:material/emoji_events: لیڈر بورڈ
 :material/person: Profile,:material/person: پروفائل
 "Hello, {name}!",السلام علیکم، {name}!
-Ready to test your knowledge today?,کیا آپ آج اپنا علم آزمانے کے لیے تیار ہیں؟
 {n} day streak,لگاتار {n} دن
 Your Roll No is **{roll}**. Write it down: you can log in with it. It is also in your Profile.,آپ کا رول نمبر **{roll}** ہے۔ اسے لکھ لیں، آپ اسی سے لاگ اِن کر سکتے ہیں۔ یہ آپ کے پروفائل میں بھی موجود ہے۔
 "Choose your class in Profile > Edit profile, so you can see the papers of your class.",پروفائل میں جا کر «پروفائل تبدیل کریں» کھولیں اور اپنی کلاس چنیں، تاکہ آپ کو اپنی کلاس کے پیپر نظر آئیں۔
@@ -102,14 +107,12 @@ Resume quiz,کوئز جاری رکھیں
 Search quizzes,کوئز تلاش کریں
 Search quizzes...,کوئز تلاش کریں...
 Total XP,کل XP
-Quizzes Taken,حل کیے گئے کوئز
 Quizzes,کوئز
 Accuracy,درست جوابات
 :material/fitness_center: Practise my mistakes,:material/fitness_center: اپنی غلطیوں کی مشق کریں
 :material/menu_book: Study notes,:material/menu_book: نوٹس
 Categories,مضامین
 Category,مضمون
-Featured Quizzes,نمایاں کوئز
 Coming soon,جلد آ رہے ہیں
 No mistakes to practise. Well done!,مشق کے لیے کوئی غلطی نہیں ہے۔ شاباش!
 Choose a paper and start.,پیپر چنیں اور شروع کریں۔
@@ -266,6 +269,23 @@ The photo must be smaller than 10 MB.,تصویر کا سائز 10 ایم بی س
 "This photo could not be read. Please use a PNG, JPG or WebP photo.",یہ تصویر نہیں کھل سکی۔ براہِ کرم PNG، JPG یا WebP تصویر لگائیں۔
 Day streak,لگاتار دن
 Level {n},لیول {n}
+Monday,پیر
+Tuesday,منگل
+Wednesday,بدھ
+Thursday,جمعرات
+Friday,جمعہ
+Saturday,ہفتہ
+Sunday,اتوار
+Take a quiz today to start a streak.,لگاتار دن شروع کرنے کے لیے آج ایک کوئز حل کریں۔
+Your next test,آپ کا اگلا ٹیسٹ
+More quizzes,مزید کوئز
+{n} of {total} done,{total} میں سے {n} مکمل
+No papers yet,ابھی کوئی پیپر نہیں
+Closes soon,جلد بند ہوگا
+{xp} XP more and you pass {name}.,مزید {xp} XP لیں اور {name} سے آگے نکل جائیں۔
+:material/insights: Progress,:material/insights: پیش رفت
+:material/fact_check: Results,:material/fact_check: رزلٹ
+:material/settings: Settings,:material/settings: سیٹنگز
 {xp} XP to level {n},لیول {n} کے لیے {xp} XP باقی
 Average score,اوسط اسکور
 Best score,سب سے اچھا اسکور
@@ -297,7 +317,6 @@ My subjects,میرے مضامین
 Other,دیگر
 {n} attempt,{n} کوشش
 {n} attempts,{n} کوششیں
-My results,میرے رزلٹ
 You have not taken a quiz yet.,آپ نے ابھی تک کوئی کوئز حل نہیں کیا۔
 "{paper},  {result},  {xp} XP,  {date}",{paper}،  {result}،  {xp} XP،  {date}
 "To correct your name or class, please ask your school.",اپنا نام یا کلاس درست کروانے کے لیے براہِ کرم اسکول سے کہیں۔
