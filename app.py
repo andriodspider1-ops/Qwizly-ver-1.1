@@ -2819,6 +2819,7 @@ header[data-testid="stHeader"]{background:transparent}
 .st-key-lang_profile,.st-key-lang_parent{align-self:flex-end;width:auto}
 /* staff: a side menu on a computer, a bar at the bottom of a phone */
 .st-key-side_nav{gap:2px}.st-key-side_nav .q-top{color:#fff;padding:2px 8px 6px}.st-key-side_nav .q-top>div span{color:#D3C8FF}
+.st-key-side_nav .q-top{flex-wrap:wrap;row-gap:4px}.stApp .st-key-side_nav .q-school{width:100%;justify-content:flex-start;border:0;padding:0 2px;color:#DDD6FF;font-size:.86rem;line-height:1.25}
 .q-group{color:#B5A5FF;font-size:.84rem;font-weight:700;padding:14px 12px 3px}
 .stApp .st-key-side_nav button{justify-content:flex-start;min-height:38px;padding:3px 12px;border:0;background:transparent;color:#E4DCFF}
 .stApp .st-key-side_nav button>div{justify-content:flex-start}
@@ -2845,6 +2846,9 @@ header[data-testid="stHeader"]{background:transparent}
 .q-task .q-meta{overflow-wrap:anywhere}
 [class*="st-key-row_task"] [data-testid="stColumn"]:first-child,[class*="st-key-row_open"] [data-testid="stColumn"]:first-child{flex:1 1 auto}
 [class*="st-key-row_task"] [data-testid="stColumn"]:last-child,[class*="st-key-row_open"] [data-testid="stColumn"]:last-child{flex:0 0 136px}
+/* latest attempts: the button covers the whole line */
+[class*="st-key-row_open_last"]{position:relative;border-radius:14px}[class*="st-key-row_open_last"]:hover{background:#F8F5FF}[class*="st-key-row_open_last"] div{position:static!important}
+.stApp [class*="st-key-row_open_last"] button{position:static}[class*="st-key-row_open_last"] button::after{content:"";position:absolute;inset:0;border-radius:14px}
 [class*="st-key-row_task"]+*,[class*="st-key-row_open"]+*{border-top:1px solid #EBE7F9}
 /* student home: the days of the week are filled in like the bubbles of an answer sheet */
 .q-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;background:#3A20B5;border-radius:14px;overflow:hidden;color:#fff}
@@ -3147,6 +3151,7 @@ header[data-testid="stHeader"]{background:transparent}
 @media(min-width:900px){.q-phone{display:none!important}
  .st-key-row_nav{padding:10px max(16px,calc(50vw - 574px));background:#FBFAFFF2;border-bottom:0;box-shadow:0 8px 24px -20px #4C35BE}
  .st-key-row_nav [data-testid="stHorizontalBlock"]{gap:8px}.stApp .st-key-row_nav [data-testid="stColumn"]{display:block;flex:0 0 auto;width:auto}
+ .st-key-row_nav .q-school{max-width:170px;border:0;padding:0 4px;font-size:.84rem;line-height:1.2;max-height:2.4em;overflow:hidden}
  .st-key-row_nav [data-testid="stColumn"]:first-child{margin-inline-end:22px}.st-key-row_nav .q-top{font-size:1.6rem;font-weight:800;line-height:1.1}
  .stApp .st-key-row_nav button{padding:4px 20px;border:0;border-radius:99px;min-height:42px}.stApp .st-key-row_nav button p{font-size:1rem}.stApp .st-key-row_nav button p>span[role="img"]{display:none!important}
  .stApp .st-key-row_nav button:hover{background:#F0EBFF;color:#4526CC}.stApp .st-key-row_nav button[kind="primary"]{background:#5B3DF5;color:#fff;box-shadow:0 4px 0 #3F23C6}
@@ -3412,7 +3417,12 @@ def picture_html(image_id, alt=""):
     return f'<img class="q-pic" src="{esc(data)}" alt="{esc(alt or t("Picture for this question"))}">' if data else ""
 
 
+TO_TOP = 'document.querySelector("[data-testid=stMain]")?.scrollTo(0, 0);'  # a new page starts at its top
+
+
 def go(page, **extra):
+    if st.session_state.get("page") != page:
+        add_script(TO_TOP)
     st.session_state.page = page
     for key, value in extra.items():
         st.session_state[key] = value
@@ -5144,6 +5154,8 @@ Answer: The Earth turns once in 24 hours."""
 
 
 def to(page, **extra):
+    if st.session_state.get("apage") != page:
+        add_script(TO_TOP)
     st.session_state.apage = page
     for key, value in extra.items():
         st.session_state[key] = value
@@ -5169,6 +5181,7 @@ def confirm(label, key, action, *args):
 
 # ---- dashboard
 NOT_TAKEN = ":material/person_off: Not taken"
+SHEETS = ":material/article: Answer sheets"
 BACKUP_DAYS = 7           # the dashboard asks for a new full backup after this time
 
 
@@ -5292,13 +5305,29 @@ def admin_dashboard(user):
         st.html(bars([(x["name"], float(x["score"]), ", ".join(filter(None, [x["class_name"], count(x["n"], "attempt")]))) for x in weak]) if weak else
                 '<div class="q-empty">No student is below 50% in the last 30 days.</div>')
         st.caption("Average below 50% in 2 or more attempts, last 30 days.")
-    st.subheader("Latest attempts")
-    last = rows("SELECT u.id, u.name, u.class_name, r.quiz_title, r.score, r.waiting, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
+    with st.container(border=True, key="card_last"):
+        st.subheader("Latest attempts")
+        last_attempts(papers, own, args)
+
+
+def last_attempts(papers, own, args):
+    """The six newest attempts. A tap anywhere on a line opens the answer sheet of that attempt."""
+    last = rows("SELECT r.id, r.quiz_id, r.user_id, u.name, r.quiz_title, r.score, r.waiting, r.submitted_at FROM results r JOIN users u ON u.id=r.user_id "
                 "WHERE 1=1" + own + " ORDER BY r.submitted_at DESC LIMIT 6", *args)
-    faces = faces_of([r["id"] for r in last])
-    st.html("".join(f'<div class="q-row"><span></span>{avatar(r["name"], faces.get(r["id"]))}<div>{esc(r["name"])}'
-                    f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div>'
-                    f'<span>{WAITING if r["waiting"] else format(r["score"], "g") + "%" + grade_tag(r["score"])}</span></div>' for r in last) or '<div class="q-empty">No attempts yet.</div>')
+    faces, there = faces_of([r["user_id"] for r in last]), {q["id"] for q in papers}
+    for r in last:
+        got = f'<span class="q-tag q-Medium">{WAITING}</span>' if r["waiting"] else f' {r["score"]:g}%{grade_tag(r["score"])}'
+        with st.container(key=f"row_open_last_{r['id']}"):
+            a, b = st.columns(2)
+            a.html(f'<div class="q-head">{avatar(r["name"], faces.get(r["user_id"]))}<div><div class="q-name">{esc(r["name"])}{got}</div>'
+                   f'<div class="q-meta">{facts_html([r["quiz_title"], when(r["submitted_at"])])}</div></div></div>')
+            if r["quiz_id"] in there:
+                b.button("See result", key=f"last_{r['id']}", width="stretch", on_click=to, args=("results",), kwargs={
+                    "results_of": ONE_PAPER, "result_quiz": r["quiz_id"], "result_view": SHEETS, "sheet_user": r["user_id"], f"sheet_{r['user_id']}": r["id"]})
+            else:
+                b.html('<div class="q-meta q-mid">Paper deleted</div>')
+    if not last:
+        st.html('<div class="q-empty">No attempts yet.</div>')
 
 
 # ---- categories
@@ -6617,7 +6646,7 @@ def admin_results(user):
         st.caption("Practice paper: these results do not count with the regular tests.")
         if st.session_state.get("result_view") == PARENTS:  # chosen for another paper
             del st.session_state["result_view"]
-    view = st.radio("View", [":material/leaderboard: Ranking", ":material/article: Answer sheets", ":material/query_stats: Question analysis",
+    view = st.radio("View", [":material/leaderboard: Ranking", SHEETS, ":material/query_stats: Question analysis",
                              NOT_TAKEN] + ([PARENTS] if quiz["test_type"] != PRACTICE else []) +
                     ([TO_MARK] if waiting or st.session_state.get("result_view") == TO_MARK else []), horizontal=True,
                     label_visibility="collapsed", key="result_view", format_func=lambda v: f"{v} ({sum(f['waiting'] for f in waiting)})" if v == TO_MARK else v)
